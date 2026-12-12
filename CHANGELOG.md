@@ -16,9 +16,16 @@ the profile for that call:
   `key.<category>` → `key.other` → `key` by the CLDR cardinal rule for the
   locale (the same rule table as sdk-ruby, English for unknown locales); ICU
   `{count, plural, =0 {…} one {# …} other {# …}}` blocks expand, nested too. A
-  missing blob or key returns the key; with the network off (test/offline
-  engines, non-production default) nothing is fetched and `T` returns keys.
+  missing blob or key returns the key (rendered with the vars); with the
+  network off (test/offline engines, non-production default) nothing is
+  fetched and `T` returns keys verbatim.
   A failed fetch logs at warn, is remembered for at most 10s, never panics.
+- `TFallback(key, fallback, vars, opts...)` — `T` with a default, the sdk-ts
+  `i18n.t(key, fallback, vars)` / sdk-ruby `I18n.t(key, fallback, vars)`
+  contract: a missing key or an unfetchable profile returns `fallback`
+  rendered with the same `{{var}}` interpolation and plural / ICU rules (with
+  no fallback, `T` returns the key, likewise rendered). Network off still
+  returns the key verbatim.
 - `I18nLocale(opts...)` — blob `locale`, else the profile's language (`ru` for
   `ru:prod`), else `en`.
 - `I18nFormat(opts...)` → `I18nFormatter` with `Date` / `Time` / `Number` /

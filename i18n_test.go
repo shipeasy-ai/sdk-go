@@ -260,7 +260,6 @@ func TestI18nFetchFailureFallsBackToKey(t *testing.T) {
 	}
 }
 
-
 func TestI18nLocale(t *testing.T) {
 	s := newI18nServer(t, map[string]any{
 		"ru:prod":   map[string]any{"locale": "ru-RU", "strings": map[string]any{}},
@@ -387,4 +386,34 @@ func TestI18nPackageFacade(t *testing.T) {
 	if _, ok := I18nStringsFor(); ok {
 		t.Fatal("I18nStringsFor ok with network off")
 	}
+}
+
+func TestI18nTFallback(t *testing.T) {
+	s := newI18nServer(t, map[string]any{"ru:prod": map[string]any{"locale": "ru", "strings": ruQuestions}})
+	eng := i18nEngine(t, s)
+	ru := TagOptions{I18nProfile: "ru:prod"}
+
+	// A published key wins over the fallback.
+	eq(t, "found", eng.TFallback("q.count", "{{count}} questions", map[string]any{"count": 5}, ru), "5 вопросов")
+	// A missing key renders the fallback with the vars and the locale's plural rules.
+	eq(t, "missing key", eng.TFallback("nope", "Hi {{name}}", map[string]any{"name": "Sam"}, ru), "Hi Sam")
+	eq(t, "missing key ICU", eng.TFallback("nope",
+		"{count, plural, one {# вопрос} few {# вопроса} many {# вопросов} other {# вопроса}}",
+		map[string]any{"count": 3}, ru), "3 вопроса")
+	eq(t, "empty fallback", eng.TFallback("nope", "", nil, ru), "")
+	// An unfetchable profile renders the fallback too (locale from the profile).
+	eq(t, "unfetchable profile", eng.TFallback("q.count",
+		"{count, plural, one {# вопрос} few {# вопроса} many {# вопросов} other {# вопроса}}",
+		map[string]any{"count": 5}, TagOptions{I18nProfile: "ru:staging"}), "5 вопросов")
+	// T without a fallback still returns the key, interpolated.
+	eq(t, "no fallback", eng.T("nope {{n}}", map[string]any{"n": 1}, TagOptions{I18nProfile: "de:prod"}), "nope 1")
+
+	// Network off: the key verbatim, never the fallback.
+	off := NewTestClient()
+	eq(t, "network off", off.TFallback("checkout.cta", "Buy {{x}}", map[string]any{"x": 1}), "checkout.cta")
+	eq(t, "network off T", off.T("k {{x}}", map[string]any{"x": 1}), "k {{x}}")
+
+	defer resetGlobalForTest()
+	ConfigureForTesting(TestOptions{})
+	eq(t, "facade", TFallback("checkout.cta", "Buy now", nil), "checkout.cta")
 }

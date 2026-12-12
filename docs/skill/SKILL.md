@@ -187,8 +187,11 @@ Reference: <https://shipeasy-ai.github.io/sdk-go/pages/openfeature.md>
 Translate on the server with `shipeasy.T(key, vars, opts...)` — `{{name}}`
 interpolation, a numeric `"count"` picks the CLDR plural form (`key.one` /
 `.few` / `.many` / `.other`, then `key`), ICU `{count, plural, ...}` blocks
-expand, a missing key returns the key. Network off (`ConfigureForTesting`,
-non-production default) ⇒ `T` returns keys. `shipeasy.I18nLocale()` is the
+expand, a missing key returns the key.
+`shipeasy.TFallback(key, fallback, vars, opts...)` returns `fallback` (rendered
+with the same vars + plural rules) when the key is missing or the profile is
+unreachable. Network off (`ConfigureForTesting`, non-production default) ⇒ both
+return the key verbatim. `shipeasy.I18nLocale()` is the
 profile's locale; `shipeasy.I18nFormat()` returns `Date` / `Time` / `Number` /
 `Currency` / `List` / `ListOr` / `Relative` / `RelativeAmount` in that locale.
 In the page `<head>` emit `shipeasy.I18nHeadTags()` (inline strings + loader

@@ -142,7 +142,7 @@ gate object is `{ "rules": [...], "rolloutPct": <bp>, "salt": "<str>", "enabled"
 ## i18n in tests
 
 Test and offline modes make no network calls, so `shipeasy.T` returns the key
-verbatim — assert on keys, not on translated copy, and snapshots stay stable
+verbatim (`TFallback` too — never the fallback) — assert on keys, not on translated copy, and snapshots stay stable
 when a translator edits a string:
 
 ```go

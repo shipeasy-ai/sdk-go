@@ -251,25 +251,51 @@ func (c *Engine) localeOf(blob *I18nStrings, o TagOptions) string {
 
 // T translates key for the profile. vars fill `{{name}}` placeholders and ICU
 // plural blocks; a numeric "count" also picks the plural form — key.<category>
-// (CLDR rule for the locale), then key.other, then key. A missing blob or key
-// returns the key itself (still interpolated). With the network off — test and
-// offline engines, or a non-production process by default — no strings are
-// fetched, so T returns the key: stable data for tests and snapshots.
+// (CLDR rule for the locale), then key.other, then key. A missing key — or a
+// profile whose strings cannot be fetched — returns the key itself, rendered
+// with the same vars. Use TFallback for a human-readable default instead.
+// With the network off — test and offline engines, or a non-production process
+// by default — no strings are fetched and T returns the key VERBATIM: stable
+// data for tests and snapshots.
 func (c *Engine) T(key string, vars map[string]any, opts ...TagOptions) (out string) {
 	out = key
 	defer recoverRead(c, "T", &out)
-	o := firstTagOptions(opts)
-	blob, _ := c.i18nFetch(o)
-	if blob == nil {
+	return c.translate(key, nil, vars, firstTagOptions(opts))
+}
+
+// TFallback is T with a default: when the key is missing, or the profile's
+// strings cannot be fetched, fallback is returned — rendered with the same
+// `{{var}}` interpolation and plural / ICU rules as a published value (the
+// sdk-ts `i18n.t(key, fallback, vars)` / sdk-ruby `I18n.t(key, fallback, vars)`
+// contract). An empty fallback is honoured as "". With the network off it
+// still returns the key verbatim, like T.
+func (c *Engine) TFallback(key, fallback string, vars map[string]any, opts ...TagOptions) (out string) {
+	out = key
+	defer recoverRead(c, "TFallback", &out)
+	return c.translate(key, &fallback, vars, firstTagOptions(opts))
+}
+
+// translate is shared by T and TFallback; fallback nil ⇒ the key stands in.
+func (c *Engine) translate(key string, fallback *string, vars map[string]any, o TagOptions) string {
+	if c.localMode {
+		// Render-keys-only: no fetch, no interpolation, so assertions never
+		// depend on published copy.
 		return key
 	}
+	blob, _ := c.i18nFetch(o)
 	locale := c.localeOf(blob, o)
 	value := key
-	for _, k := range pluralCandidateKeys(key, vars, locale) {
-		if v, ok := blob.Strings[k]; ok {
-			value = v
-			break
+	found := false
+	if blob != nil {
+		for _, k := range pluralCandidateKeys(key, vars, locale) {
+			if v, ok := blob.Strings[k]; ok {
+				value, found = v, true
+				break
+			}
 		}
+	}
+	if !found && fallback != nil {
+		value = *fallback
 	}
 	return formatICUPlurals(interpolate(value, vars), vars, locale)
 }
@@ -315,6 +341,14 @@ func (c *Engine) I18nFormat(opts ...TagOptions) I18nFormatter {
 //	shipeasy.T("cart.count", map[string]any{"count": 3}, shipeasy.TagOptions{I18nProfile: "ru:prod"})
 func T(key string, vars map[string]any, opts ...TagOptions) string {
 	return requireGlobal("T").T(key, vars, opts...)
+}
+
+// TFallback is T with a default rendered when the key is missing or the
+// profile cannot be fetched, from the configured engine:
+//
+//	shipeasy.TFallback("email.welcome.subject", "Welcome, {{name}}", map[string]any{"name": name})
+func TFallback(key, fallback string, vars map[string]any, opts ...TagOptions) string {
+	return requireGlobal("TFallback").TFallback(key, fallback, vars, opts...)
 }
 
 // I18nLocale is the BCP 47 locale of the profile (blob locale, else the
