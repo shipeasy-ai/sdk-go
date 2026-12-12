@@ -184,12 +184,21 @@ Reference: <https://shipeasy-ai.github.io/sdk-go/pages/openfeature.md>
 
 ## i18n
 
-Server-side only: emit `shipeasy.I18nScriptTag()` in the page `<head>` — every
-argument is optional (the public client key, profile and CDN origin come from
-`Configure`); pass one `shipeasy.TagOptions` to override a single tag. Same for
-`shipeasy.BootstrapScriptTag(user)` and `shipeasy.DevtoolsScriptTag()` (devtools
-overlay: Shift+Alt+S or `?se=1`). The browser client SDK's `t()` renders the
-labels. There is no server-side `t()` in Go. Reference:
+Translate on the server with `shipeasy.T(key, vars, opts...)` — `{{name}}`
+interpolation, a numeric `"count"` picks the CLDR plural form (`key.one` /
+`.few` / `.many` / `.other`, then `key`), ICU `{count, plural, ...}` blocks
+expand, a missing key returns the key. Network off (`ConfigureForTesting`,
+non-production default) ⇒ `T` returns keys. `shipeasy.I18nLocale()` is the
+profile's locale; `shipeasy.I18nFormat()` returns `Date` / `Time` / `Number` /
+`Currency` / `List` / `ListOr` / `Relative` / `RelativeAmount` in that locale.
+In the page `<head>` emit `shipeasy.I18nHeadTags()` (inline strings + loader
+tag for ONE profile; `I18nInlineData` / `I18nScriptTag` are the halves). Every
+helper takes an optional `shipeasy.TagOptions` — `I18nProfile` picks the
+per-request profile, `HideUntilReady` hides the page until strings install; the
+public `ClientKey`, `Profile` and `I18nCacheTTL` (default 60s) come from
+`Configure`. Same pattern for `shipeasy.BootstrapScriptTag(user)` and
+`shipeasy.DevtoolsScriptTag()` (devtools overlay: Shift+Alt+S or `?se=1`).
+Reference:
 <https://shipeasy-ai.github.io/sdk-go/pages/i18n.md>
 
 ## Change listeners

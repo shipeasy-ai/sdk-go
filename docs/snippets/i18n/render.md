@@ -1,6 +1,12 @@
-There is no server-side `t()` in Go — translated labels are rendered in the **browser** by the client SDK once `I18nScriptTag` has loaded the `{{PROFILE}}` profile.
+Translate on the server with `shipeasy.T` — a numeric `count` picks the plural form for the `{{PROFILE}}` locale, a missing key returns the key. Assumes `Configure()` ran at startup with the public `ClientKey` — see Installation.
 
-```js
-// Browser (client SDK), after the loader installs the {{PROFILE}} labels:
-const label = shipeasy.t("checkout.cta");
+```go
+label := shipeasy.T("checkout.cta", nil)
+items := shipeasy.T("cart.count", map[string]any{"count": 3},
+    shipeasy.TagOptions{I18nProfile: "{{PROFILE}}"})
+
+// Dates, numbers, money and lists in the same locale.
+f := shipeasy.I18nFormat(shipeasy.TagOptions{I18nProfile: "{{PROFILE}}"})
+total := f.Currency(42.5, "EUR")
+_, _, _ = label, items, total
 ```

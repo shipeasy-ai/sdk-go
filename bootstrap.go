@@ -67,6 +67,11 @@ type TagOptions struct {
 	// NoDefer drops the `defer` attribute from the devtools tag. The overlay is
 	// deferred by default — a developer tool is never needed for first paint.
 	NoDefer bool
+	// HideUntilReady adds data-hide-until-ready="true" to the i18n loader tag:
+	// the loader hides the page until translations are installed, so a
+	// browser-rendered page never flashes raw keys. I18nScriptTag /
+	// I18nHeadTags only.
+	HideUntilReady bool
 }
 
 // BootstrapTagOptions is the former name of TagOptions, kept as an alias so
@@ -207,14 +212,19 @@ func (c *Engine) BootstrapScriptTag(user User, opts ...TagOptions) string {
 // embed in HTML). Pair it with BootstrapScriptTag in your document head.
 //
 // Every argument is OPTIONAL: with no options the tag carries the ClientKey,
-// Profile and CDNBaseURL passed to Configure.
+// Profile and CDNBaseURL passed to Configure; TagOptions.I18nProfile picks the
+// profile for this one tag. Prefer I18nHeadTags, which also inlines the strings
+// for the SAME profile.
 func (c *Engine) I18nScriptTag(opts ...TagOptions) string {
 	o := firstTagOptions(opts)
 	base := c.cdnBaseFor(o.BaseURL)
 	key := c.clientKeyFor(o.ClientKey)
 	c.warnMissingTagSetting("I18nScriptTag", "ClientKey", key)
-	return `<script src="` + html.EscapeString(base+"/sdk/i18n/loader.js") + `" ` +
-		attr("data-key", key) + ` ` + attr("data-profile", c.profileFor(o.I18nProfile)) + `></script>`
+	attrs := attr("data-key", key) + ` ` + attr("data-profile", c.profileFor(o.I18nProfile))
+	if o.HideUntilReady {
+		attrs += ` ` + attr("data-hide-until-ready", "true")
+	}
+	return `<script src="` + html.EscapeString(base+"/sdk/i18n/loader.js") + `" ` + attrs + `></script>`
 }
 
 // DevtoolsScriptTag returns the devtools overlay <script> tag. se-devtools.js is

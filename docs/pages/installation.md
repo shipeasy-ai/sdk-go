@@ -65,7 +65,8 @@ Every field is optional except `APIKey`.
 | `ClientKey` | `string` | — | **Public** client key (`sdk_client_…`) — the default the SSR i18n / devtools tags carry. Never the server key. See [Advanced](advanced.md#ssr-bootstrap). |
 | `Profile` | `string` | `"en:prod"` | Default i18n profile the SSR tags carry. See [i18n](i18n.md). |
 | `ProjectID` | `string` | — | Your project id (`proj_…`) — read by `DevtoolsScriptTag`. See [Advanced](advanced.md#devtools-overlay-tag). |
-| `CDNBaseURL` | `string` | `https://cdn.shipeasy.ai` | CDN origin the SSR tags are built against. |
+| `CDNBaseURL` | `string` | `https://cdn.shipeasy.ai` | CDN origin the SSR tags are built against, and that `T` fetches i18n strings from. |
+| `I18nCacheTTL` | `time.Duration` | `60s` | How long `T` / `I18nHeadTags` reuse a profile's fetched strings. Negative disables caching. See [i18n](i18n.md). |
 
 The full init/poll vs one-shot semantics and change listeners live on the
 [Configuration](configuration.md) page.

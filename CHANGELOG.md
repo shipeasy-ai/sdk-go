@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.29.0 — 2026-12-12
+
+### Server-side i18n: `T`, plurals, locale formatters, head tags (shipeasy ops #743 / #744 / #740 parity)
+
+Brings the Go SDK to the i18n surface of sdk-ruby 4.9.1 / sdk-ts 9.7.0. All
+package-level after `Configure` (the public `ClientKey` authenticates the
+strings fetch), each taking an optional `TagOptions` whose `I18nProfile` picks
+the profile for that call:
+
+- `T(key, vars, opts...)` — translates from the profile's published strings
+  (`GET {CDNBaseURL}/sdk/i18n/strings?profile=…`, cached per profile for the
+  new `Options.I18nCacheTTL`, default 60s; concurrent cold reads share one
+  fetch). `{{name}}` interpolation; a numeric `count` picks
+  `key.<category>` → `key.other` → `key` by the CLDR cardinal rule for the
+  locale (the same rule table as sdk-ruby, English for unknown locales); ICU
+  `{count, plural, =0 {…} one {# …} other {# …}}` blocks expand, nested too. A
+  missing blob or key returns the key; with the network off (test/offline
+  engines, non-production default) nothing is fetched and `T` returns keys.
+  A failed fetch logs at warn, is remembered for at most 10s, never panics.
+- `I18nLocale(opts...)` — blob `locale`, else the profile's language (`ru` for
+  `ru:prod`), else `en`.
+- `I18nFormat(opts...)` → `I18nFormatter` with `Date` / `Time` / `Number` /
+  `Currency` / `List` / `ListOr` / `Relative` / `RelativeAmount` (+ `In(loc)`),
+  matching the `Intl` defaults sdk-ts uses, from a compact built-in locale
+  table (no new dependencies). Never panics: a zero time renders
+  `"Invalid Date"`, an unknown locale formats in English.
+- `I18nInlineData(opts...)` (the `<script id="i18n-data">` blob, escaped so
+  `</script>` cannot break out), `I18nHeadTags(opts...)` (inline data + loader
+  tag carrying the SAME profile — the sdk-ruby #740 bug), and
+  `I18nStringsFor(opts...)` for the raw blob.
+- `TagOptions.HideUntilReady` adds `data-hide-until-ready="true"` to the
+  loader tag.
+
+Backward compatible.
+
 ## 0.28.0 — 2026-11-21
 
 ### Overrides reach APIs on sibling subdomains (shipeasy #714)

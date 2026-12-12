@@ -34,7 +34,7 @@ run off the global configuration:
 ```go
 user := shipeasy.User{"user_id": "u_123"}
 head := shipeasy.BootstrapScriptTag(user, shipeasy.TagOptions{AnonID: anonID}) +
-    shipeasy.I18nScriptTag()
+    shipeasy.I18nHeadTags()
 ```
 
 ### Every argument is optional
@@ -44,6 +44,7 @@ from `Configure`, or pass one to override a field for that tag.
 
 | Helper | Signature | Defaults from `Options` |
 | --- | --- | --- |
+| `shipeasy.I18nHeadTags` | `(opts ...TagOptions)` | `ClientKey`, `Profile`, `CDNBaseURL` — inline strings + loader, one profile |
 | `shipeasy.I18nScriptTag` | `(opts ...TagOptions)` | `ClientKey`, `Profile`, `CDNBaseURL` |
 | `shipeasy.BootstrapScriptTag` | `(user User, opts ...TagOptions)` | `nil` user ⇒ anonymous; `Profile`, `CDNBaseURL` |
 | `shipeasy.DevtoolsScriptTag` | `(opts ...TagOptions)` | `ProjectID`, `ClientKey`, `CDNBaseURL` |
@@ -58,7 +59,7 @@ shipeasy.Configure(shipeasy.Options{
 ```
 
 `TagOptions` fields: `AnonID`, `I18nProfile`, `ClientKey`, `ProjectID`,
-`BaseURL`, `NoDefer` (`BootstrapTagOptions` is kept as an alias). A tag still
+`BaseURL`, `NoDefer`, `HideUntilReady` (`BootstrapTagOptions` is kept as an alias). A tag still
 renders when a value is missing — the browser bundle reports what it needs — but
 the SDK logs a warning naming the `Options` field to fill in, once per field
 rather than once per render.

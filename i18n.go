@@ -1,0 +1,348 @@
+package shipeasy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Server-side i18n: fetch a profile's published strings, translate with T, and
+// render the head tags that hand the same strings to the browser loader. Parity
+// with sdk-ruby's i18n view helpers and sdk-ts's i18n facade
+// (shipeasy #743 / #744 / #740).
+//
+// Publishing is PROFILE-WIDE: the whole profile is snapshotted into one blob
+// served from GET {cdn}/sdk/i18n/strings?profile=<profile>, authenticated with
+// the PUBLIC client key. There is no sub-profile unit to select.
+
+// DefaultI18nCacheTTL is how long a fetched strings blob is reused before the
+// next read refetches it (Options.I18nCacheTTL overrides).
+const DefaultI18nCacheTTL = 60 * time.Second
+
+// i18nFetchTimeout bounds one strings fetch. T runs inside a page render, so a
+// slow CDN must cost the request a bounded wait, not the HTTP client's full
+// timeout (which a caller-supplied client may not even set).
+const i18nFetchTimeout = 5 * time.Second
+
+// i18nFailureTTL caps how long a FAILED fetch is remembered. Without it every
+// render would block on a fresh fetch while the CDN is down (and log a line per
+// request); with it a recovered CDN is picked up within seconds.
+const i18nFailureTTL = 10 * time.Second
+
+// I18nStrings is a profile's published strings blob.
+type I18nStrings struct {
+	// Locale is the BCP 47 locale the blob is for ("ru"). May be empty.
+	Locale string
+	// Strings maps a key to its translated value.
+	Strings map[string]string
+}
+
+type i18nEntry struct {
+	blob *I18nStrings
+	// inline is the blob re-encoded for the inline-data <script> (HTML-safe).
+	inline  string
+	expires time.Time
+	// ready is closed once the in-flight fetch for this entry finishes, so
+	// concurrent renders on a cold cache share ONE request.
+	ready chan struct{}
+}
+
+func (c *Engine) i18nTTL() time.Duration {
+	if c.i18nCacheTTL == 0 {
+		return DefaultI18nCacheTTL
+	}
+	return c.i18nCacheTTL
+}
+
+// i18nFetch returns the strings blob for the resolved profile (cached per
+// (client key, profile) for the TTL), or nil when it cannot be fetched. Never
+// panics or returns an error: a failure is logged at warn and read as "no
+// translations", so T falls back to the key.
+func (c *Engine) i18nFetch(o TagOptions) (*I18nStrings, string) {
+	if c.localMode {
+		// Network off (test/offline engines, or the non-production default):
+		// no fetch — T returns keys verbatim, the render-keys-only behaviour
+		// tests want.
+		return nil, ""
+	}
+	key := c.clientKeyFor(o.ClientKey)
+	if key == "" {
+		c.warnMissingTagSetting("T", "ClientKey", key)
+		return nil, ""
+	}
+	profile := c.profileFor(o.I18nProfile)
+	base := c.cdnBaseFor(o.BaseURL)
+	cacheKey := key + "\x00" + base + "\x00" + profile
+
+	for {
+		c.i18nMu.Lock()
+		if c.i18nCache == nil {
+			c.i18nCache = map[string]*i18nEntry{}
+		}
+		e := c.i18nCache[cacheKey]
+		if e != nil && e.ready != nil {
+			ch := e.ready
+			c.i18nMu.Unlock()
+			<-ch // another goroutine is fetching this profile; share its result
+			continue
+		}
+		if e != nil && time.Now().Before(e.expires) {
+			c.i18nMu.Unlock()
+			return e.blob, e.inline
+		}
+		mine := &i18nEntry{ready: make(chan struct{})}
+		c.i18nCache[cacheKey] = mine
+		c.i18nMu.Unlock()
+
+		blob, inline, err := c.fetchI18nStrings(base, key, profile)
+		ttl := c.i18nTTL()
+		if err != nil {
+			c.logf(LogLevelWarn, "i18n: failed to fetch strings for profile %q: %v", profile, err)
+			if ttl > i18nFailureTTL {
+				ttl = i18nFailureTTL
+			}
+		}
+		c.i18nMu.Lock()
+		mine.blob, mine.inline = blob, inline
+		mine.expires = time.Now().Add(ttl)
+		close(mine.ready)
+		mine.ready = nil
+		if ttl <= 0 {
+			delete(c.i18nCache, cacheKey) // caching disabled
+		}
+		c.i18nMu.Unlock()
+		return blob, inline
+	}
+}
+
+func (c *Engine) fetchI18nStrings(base, key, profile string) (blob *I18nStrings, inline string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			blob, inline, err = nil, "", fmt.Errorf("panic: %v", r)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), i18nFetchTimeout)
+	defer cancel()
+	u := base + "/sdk/i18n/strings?profile=" + url.QueryEscape(profile)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("X-SDK-Key", key)
+	req.Header.Set("Accept", "application/json")
+	hc := c.http
+	if hc == nil {
+		hc = http.DefaultClient
+	}
+	res, err := hc.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, "", err
+	}
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return nil, "", fmt.Errorf("HTTP %d fetching %s", res.StatusCode, u)
+	}
+	return parseI18nBlob(body)
+}
+
+// parseI18nBlob decodes `{ "locale": ..., "strings": {...} }` and re-encodes it
+// for the inline <script>. Non-string values in "strings" are dropped from the
+// typed view but kept in the inline copy, which the browser loader reads as-is.
+func parseI18nBlob(body []byte) (*I18nStrings, string, error) {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var raw map[string]any
+	if err := dec.Decode(&raw); err != nil {
+		return nil, "", err
+	}
+	if raw == nil {
+		return nil, "", fmt.Errorf("strings blob is not an object")
+	}
+	blob := &I18nStrings{Strings: map[string]string{}}
+	if l, ok := raw["locale"].(string); ok {
+		blob.Locale = l
+	}
+	if m, ok := raw["strings"].(map[string]any); ok {
+		for k, v := range m {
+			if s, ok := v.(string); ok {
+				blob.Strings[k] = s
+			}
+		}
+	}
+	inline, err := json.Marshal(raw)
+	if err != nil {
+		return nil, "", err
+	}
+	return blob, escapeInlineJSON(string(inline)), nil
+}
+
+// escapeInlineJSON makes JSON safe inside a <script> element: a value holding
+// `</script>` or `<!--` must not end the element. encoding/json already writes
+// <, > and & as < / > / & and U+2028/2029 as escapes; this
+// re-asserts it so the guarantee never depends on an encoder setting.
+func escapeInlineJSON(s string) string {
+	return strings.NewReplacer(
+		"<", `<`, ">", `>`, "&", `&`,
+		" ", ` `, " ", ` `,
+	).Replace(s)
+}
+
+// I18nStringsFor returns the published strings blob for the profile (from
+// TagOptions.I18nProfile, else Options.Profile, else "en:prod"), cached per
+// profile for Options.I18nCacheTTL. ok is false when the blob could not be
+// fetched (or the network is off) — never an error, never a panic.
+func (c *Engine) I18nStringsFor(opts ...TagOptions) (blob I18nStrings, ok bool) {
+	defer recoverRead(c, "I18nStringsFor", &ok)
+	b, _ := c.i18nFetch(firstTagOptions(opts))
+	if b == nil {
+		return I18nStrings{}, false
+	}
+	return *b, true
+}
+
+// localeTagRe: a profile name whose head isn't a BCP 47-shaped tag (a custom
+// `marketing` profile) names no locale. Same rule as sdk-ts localeFromProfile
+// and the CDN loader.
+var localeTagRe = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+
+// localeFromProfile is the language a profile serves: "ru" for "ru:prod",
+// "pt-BR" for "pt-BR:staging", "" for "marketing".
+func localeFromProfile(profile string) string {
+	head := profile
+	if i := strings.IndexByte(head, ':'); i >= 0 {
+		head = head[:i]
+	}
+	if localeTagRe.MatchString(head) {
+		return head
+	}
+	return ""
+}
+
+// I18nLocale is the BCP 47 locale of the profile: the fetched blob's locale,
+// else the profile's language ("ru" for "ru:prod"), else "en".
+func (c *Engine) I18nLocale(opts ...TagOptions) (locale string) {
+	locale = "en"
+	defer recoverRead(c, "I18nLocale", &locale)
+	o := firstTagOptions(opts)
+	blob, _ := c.i18nFetch(o)
+	return c.localeOf(blob, o)
+}
+
+func (c *Engine) localeOf(blob *I18nStrings, o TagOptions) string {
+	if blob != nil && blob.Locale != "" {
+		return blob.Locale
+	}
+	if l := localeFromProfile(c.profileFor(o.I18nProfile)); l != "" {
+		return l
+	}
+	return "en"
+}
+
+// T translates key for the profile. vars fill `{{name}}` placeholders and ICU
+// plural blocks; a numeric "count" also picks the plural form — key.<category>
+// (CLDR rule for the locale), then key.other, then key. A missing blob or key
+// returns the key itself (still interpolated). With the network off — test and
+// offline engines, or a non-production process by default — no strings are
+// fetched, so T returns the key: stable data for tests and snapshots.
+func (c *Engine) T(key string, vars map[string]any, opts ...TagOptions) (out string) {
+	out = key
+	defer recoverRead(c, "T", &out)
+	o := firstTagOptions(opts)
+	blob, _ := c.i18nFetch(o)
+	if blob == nil {
+		return key
+	}
+	locale := c.localeOf(blob, o)
+	value := key
+	for _, k := range pluralCandidateKeys(key, vars, locale) {
+		if v, ok := blob.Strings[k]; ok {
+			value = v
+			break
+		}
+	}
+	return formatICUPlurals(interpolate(value, vars), vars, locale)
+}
+
+// I18nInlineData returns `<script id="i18n-data" type="application/json">` with
+// the profile's strings blob, so the browser loader installs translations on
+// first paint without a round trip. Empty when the blob cannot be fetched.
+func (c *Engine) I18nInlineData(opts ...TagOptions) (out string) {
+	defer recoverRead(c, "I18nInlineData", &out)
+	_, inline := c.i18nFetch(firstTagOptions(opts))
+	if inline == "" {
+		return ""
+	}
+	return `<script id="i18n-data" type="application/json">` + inline + `</script>`
+}
+
+// I18nHeadTags is I18nInlineData + I18nScriptTag for the SAME profile. Both
+// halves must name one profile: the loader re-fetches whatever its
+// data-profile names, so a loader left on the configured profile would replace
+// the inlined per-user language with the default one (shipeasy #740).
+func (c *Engine) I18nHeadTags(opts ...TagOptions) (out string) {
+	defer recoverRead(c, "I18nHeadTags", &out)
+	o := firstTagOptions(opts)
+	o.I18nProfile = c.profileFor(o.I18nProfile)
+	tag := c.I18nScriptTag(o)
+	if inline := c.I18nInlineData(o); inline != "" {
+		return inline + "\n" + tag
+	}
+	return tag
+}
+
+// I18nFormat returns a formatter bound to the profile's locale (I18nLocale).
+func (c *Engine) I18nFormat(opts ...TagOptions) I18nFormatter {
+	return I18nFormatter{Locale: c.I18nLocale(opts...)}
+}
+
+// ---------------------------------------------------------- package facade
+
+// T translates key with the configured engine — call Configure first. vars may
+// be nil; pass a TagOptions to pick the profile for this call (e.g. the
+// request user's language):
+//
+//	shipeasy.T("cart.count", map[string]any{"count": 3}, shipeasy.TagOptions{I18nProfile: "ru:prod"})
+func T(key string, vars map[string]any, opts ...TagOptions) string {
+	return requireGlobal("T").T(key, vars, opts...)
+}
+
+// I18nLocale is the BCP 47 locale of the profile (blob locale, else the
+// profile's language, else "en"), from the configured engine.
+func I18nLocale(opts ...TagOptions) string {
+	return requireGlobal("I18nLocale").I18nLocale(opts...)
+}
+
+// I18nFormat returns date/time/number/currency/list/relative formatters bound
+// to the profile's locale, from the configured engine.
+func I18nFormat(opts ...TagOptions) I18nFormatter {
+	return requireGlobal("I18nFormat").I18nFormat(opts...)
+}
+
+// I18nInlineData returns the inline strings <script id="i18n-data"> for the
+// profile, from the configured engine ("" when it cannot be fetched).
+func I18nInlineData(opts ...TagOptions) string {
+	return requireGlobal("I18nInlineData").I18nInlineData(opts...)
+}
+
+// I18nHeadTags returns the inline strings + loader tags for ONE profile, from
+// the configured engine. Emit it in the document <head>.
+func I18nHeadTags(opts ...TagOptions) string {
+	return requireGlobal("I18nHeadTags").I18nHeadTags(opts...)
+}
+
+// I18nStringsFor returns the profile's published strings blob from the
+// configured engine; ok is false when it could not be fetched.
+func I18nStringsFor(opts ...TagOptions) (I18nStrings, bool) {
+	return requireGlobal("I18nStringsFor").I18nStringsFor(opts...)
+}

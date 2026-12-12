@@ -138,3 +138,17 @@ users:
 
 `rolloutPct` is in **basis points**: `10000` = 100%, `1000` = 10%, `0` = off. A
 gate object is `{ "rules": [...], "rolloutPct": <bp>, "salt": "<str>", "enabled": 0|1 }`.
+
+## i18n in tests
+
+Test and offline modes make no network calls, so `shipeasy.T` returns the key
+verbatim — assert on keys, not on translated copy, and snapshots stay stable
+when a translator edits a string:
+
+```go
+shipeasy.ConfigureForTesting(shipeasy.TestOptions{})
+got := shipeasy.T("checkout.cta", map[string]any{"name": "Sam"}) // "checkout.cta"
+```
+
+The formatters need no configuration at all:
+`shipeasy.I18nFormatter{Locale: "ru"}.Number(1234.5)` is `"1 234,5"`.

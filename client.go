@@ -94,6 +94,13 @@ type Engine struct {
 	// misconfiguration must not log a line per request. Guarded by exposureMu.
 	warnedTagSettings map[string]struct{}
 
+	// i18nCache holds fetched i18n strings blobs per (client key, CDN, profile)
+	// for i18nCacheTTL (0 ⇒ DefaultI18nCacheTTL, negative ⇒ no caching).
+	// Guarded by i18nMu.
+	i18nCache    map[string]*i18nEntry
+	i18nCacheTTL time.Duration
+	i18nMu       sync.Mutex
+
 	// devOverrides is true only when Options.DevOverrides was set AND the process
 	// is non-production: the unsigned se_ov_dev cookie is then honored.
 	devOverrides bool
@@ -247,8 +254,13 @@ type Options struct {
 	// ProjectID is your Shipeasy project id (proj_...), read by DevtoolsScriptTag.
 	ProjectID string
 	// CDNBaseURL overrides the CDN origin the SSR tags are built against
-	// (defaults to https://cdn.shipeasy.ai).
+	// (defaults to https://cdn.shipeasy.ai). T / I18nHeadTags fetch the i18n
+	// strings from the same origin.
 	CDNBaseURL string
+	// I18nCacheTTL is how long T / I18nLocale / I18nInlineData reuse a fetched
+	// i18n strings blob per profile before refetching. 0 ⇒ 60s
+	// (DefaultI18nCacheTTL); negative ⇒ no caching (every read fetches).
+	I18nCacheTTL time.Duration
 }
 
 // NewEngine constructs the heavyweight evaluation engine: it owns the api key,
@@ -312,6 +324,7 @@ func NewEngine(opts Options) *Engine {
 		profile:           opts.Profile,
 		projectID:         opts.ProjectID,
 		cdnBaseURL:        opts.CDNBaseURL,
+		i18nCacheTTL:      opts.I18nCacheTTL,
 	}
 	if opts.DevOverrides {
 		if prod {

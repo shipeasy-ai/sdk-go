@@ -66,7 +66,7 @@ lives in the global config — failing loudly surfaces the misconfiguration).
 - [Configs](configs.md) — `GetConfig`, `GetConfigOr`.
 - [Kill switches](killswitches.md) — `GetKillswitch`, named switches.
 - [Experiments](experiments.md) — `Universe(name).Assign()`, `Assignment`, `Track`.
-- [i18n](i18n.md) — server SSR loader tag + the browser SDK's `t()`.
+- [i18n](i18n.md) — server-side `T()` with plurals, locale formatters, and the SSR head tags for the browser loader.
 - [Error reporting](error-reporting.md) — the `See()` surface.
 - [Testing](testing.md) — `ConfigureForTesting`, `ConfigureForOffline`, the `Override*` helpers.
 - [OpenFeature](openfeature.md) — `NewGlobalProvider()`.
