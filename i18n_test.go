@@ -129,13 +129,13 @@ func TestI18nTExpandsICUPluralBlocks(t *testing.T) {
 }
 
 func TestI18nICUMalformedAndNested(t *testing.T) {
-	if got := formatICUPlurals("{n, plural, one {x}", map[string]any{"n": 1}, "en"); got != "{n, plural, one {x}" {
+	if got := formatMessage("{n, plural, one {x}", map[string]any{"n": 1}, "en"); got != "{n, plural, one {x}" {
 		t.Errorf("unbalanced block: %q", got)
 	}
-	if got := formatICUPlurals("{n, plural, one {x} other {y}}", nil, "en"); got != "{n, plural, one {x} other {y}}" {
+	if got := formatMessage("{n, plural, one {x} other {y}}", nil, "en"); got != "{n, plural, one {x} other {y}}" {
 		t.Errorf("missing var: %q", got)
 	}
-	got := formatICUPlurals("{n, plural, one {a {m, plural, one {# m} other {# ms}}} other {# n}}", map[string]any{"n": 1, "m": 3}, "en")
+	got := formatMessage("{n, plural, one {a {m, plural, one {# m} other {# ms}}} other {# n}}", map[string]any{"n": 1, "m": 3}, "en")
 	if got != "a 3 ms" {
 		t.Errorf("nested: %q", got)
 	}

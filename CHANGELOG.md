@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.30.0 — 2026-12-13
+
+### i18n: the cross-renderer ICU message subset in `T` / `TFallback`
+
+`T` and `TFallback` now render values and fallbacks with the ICU MessageFormat
+subset every Shipeasy renderer shares (sdk-ts `i18n.t`, the CDN loader's
+`window.i18n.t`, the other server SDKs), with identical output — pinned by the
+64 golden vectors vendored byte-for-byte at
+`testdata/i18n-message-vectors.json`:
+
+- `{name}` simple arguments next to the legacy `{{name}}` (both `String(value)`,
+  numbers not locale-formatted).
+- `{n, number}` with the `integer` and `percent` styles, in the locale's
+  separators (`1 234 567,5` in ru, `25 %` in de).
+- `{d, date}` / `{d, time}` from a `time.Time`, epoch milliseconds or an
+  ISO-8601 string. The `short` / `medium` / `long` / `full` styles are accepted
+  and render the default numeric form (no CLDR month names without a
+  dependency).
+- `plural` with `offset:k` and `=N` (exact match on the raw value, category on
+  the value minus the offset); `#` is now the locale-formatted number
+  (`1,200 files`), not the raw value.
+- `selectordinal`, backed by a new CLDR ordinal rule table for every language of
+  the cardinal table (en 1st/2nd/3rd/4th, fr 1er/2e, it, sv, ca, hu, uk, be, ms,
+  vi; the rest have only `other`).
+- `select` (the value as text matches a branch, else `other`); a `select`
+  inside a plural keeps the plural's `#`.
+- Numeric strings and `json.Number` count as numbers inside ICU arguments.
+
+Behaviour changes, all toward the shared contract: a `nil` variable now leaves
+`{{name}}` verbatim (it used to render `""`); `{{…}}` names are `\w+` only
+(`{{user.name}}` stays literal, as in every other renderer); a missing variable,
+an unformattable value, an unknown type, unbalanced braces or no matching branch
+and no `other` render the argument's source text; braces that don't open an
+argument are literal; there is no apostrophe quoting. The old ad-hoc plural
+expansion is gone — one code path. Suffix-key plurals (`key.<category>` from a
+numeric `count`) are unchanged.
+
 ## 0.29.0 — 2026-12-12
 
 ### Server-side i18n: `T`, plurals, locale formatters, head tags (shipeasy ops #743 / #744 / #740 parity)

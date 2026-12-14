@@ -184,10 +184,16 @@ Reference: <https://shipeasy-ai.github.io/sdk-go/pages/openfeature.md>
 
 ## i18n
 
-Translate on the server with `shipeasy.T(key, vars, opts...)` — `{{name}}`
-interpolation, a numeric `"count"` picks the CLDR plural form (`key.one` /
-`.few` / `.many` / `.other`, then `key`), ICU `{count, plural, ...}` blocks
-expand, a missing key returns the key.
+Translate on the server with `shipeasy.T(key, vars, opts...)` — a numeric
+`"count"` picks the CLDR plural form (`key.one` / `.few` / `.many` / `.other`,
+then `key`), a missing key returns the key. Values are ICU messages, rendered
+identically to the browser loader and every SDK: `{{name}}` / `{name}`,
+`{n, number[, integer|percent]}`, `{d, date}` / `{d, time}` (`time.Time`, epoch
+ms or ISO string), `{n, plural, [offset:k] =0 {…} one {# …} other {# …}}`,
+`{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}`,
+`{g, select, female {…} other {…}}`; `#` = locale-formatted number of the
+innermost plural. A missing var or malformed block renders its source text; no
+apostrophe quoting.
 `shipeasy.TFallback(key, fallback, vars, opts...)` returns `fallback` (rendered
 with the same vars + plural rules) when the key is missing or the profile is
 unreachable. Network off (`ConfigureForTesting`, non-production default) ⇒ both

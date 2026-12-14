@@ -545,6 +545,47 @@ func (f I18nFormatter) Number(v float64, opts ...I18nNumberOptions) (out string)
 	return f.formatNumber(v, o.MinimumFractionDigits, maxFrac)
 }
 
+// percentAffixes places the percent sign (Intl `style: "percent"`): most
+// languages write "25%", these write it apart or in front. Unlisted → "25%".
+var percentAffixes = map[string][2]string{
+	"de": {"", nbsp + "%"}, "sv": {"", nbsp + "%"}, "da": {"", nbsp + "%"},
+	"nb": {"", nbsp + "%"}, "no": {"", nbsp + "%"}, "fi": {"", nbsp + "%"},
+	"es": {"", nbsp + "%"}, "ca": {"", nbsp + "%"}, "fr": {"", nbsp + "%"},
+	"ru": {"", nbsp + "%"}, "be": {"", nbsp + "%"}, "cs": {"", nbsp + "%"},
+	"sk": {"", nbsp + "%"},
+	"tr": {"%", ""},
+	"ar": {"", "‎%‎"},
+}
+
+// percent renders the ratio v as a whole percentage in the locale (Intl's
+// `{style: "percent"}`): 0.25 → "25%" (en), "25 %" (de, ru), "%25" (tr). The
+// ×100 shifts the decimal exponent rather than multiplying, so 0.075 is 7.5
+// (→ "8%"), not 7.499….
+func (f I18nFormatter) percent(v float64) (out string) {
+	defer guardFormat(&out, strconv.FormatFloat(v*100, 'f', -1, 64)+"%")
+	scaled := v * 100
+	if !math.IsNaN(v) && !math.IsInf(v, 0) {
+		s := strconv.FormatFloat(v, 'e', -1, 64)
+		if e := strings.IndexByte(s, 'e'); e >= 0 {
+			if exp, err := strconv.Atoi(s[e+1:]); err == nil {
+				if p, err := strconv.ParseFloat(s[:e]+"e"+strconv.Itoa(exp+2), 64); err == nil {
+					scaled = p
+				}
+			}
+		}
+	}
+	num := f.formatNumber(scaled, 0, 0)
+	sign := ""
+	if strings.HasPrefix(num, "-") {
+		sign, num = "-", num[1:]
+	}
+	aff, ok := percentAffixes[f.lang()]
+	if !ok {
+		aff = [2]string{"", "%"}
+	}
+	return sign + aff[0] + num + aff[1]
+}
+
 // Currency renders an amount of the ISO 4217 currency code in the locale:
 // Currency(10, "EUR") → "€10.00" (en), "10,00 €" (ru, de, fr). Fraction digits
 // default to the currency's minor units (0 for JPY/KRW, else 2). An unknown

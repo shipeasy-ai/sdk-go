@@ -249,9 +249,12 @@ func (c *Engine) localeOf(blob *I18nStrings, o TagOptions) string {
 	return "en"
 }
 
-// T translates key for the profile. vars fill `{{name}}` placeholders and ICU
-// plural blocks; a numeric "count" also picks the plural form — key.<category>
-// (CLDR rule for the locale), then key.other, then key. A missing key — or a
+// T translates key for the profile. The value is an ICU message rendered with
+// vars — `{{name}}` / `{name}`, `{n, number}`, `{d, date}` / `{d, time}`,
+// `plural` / `selectordinal` / `select` blocks — the same subset and output as
+// every Shipeasy renderer (see formatMessage). A numeric "count" also picks
+// the plural form — key.<category> (CLDR rule for the locale), then
+// key.other, then key. A missing key — or a
 // profile whose strings cannot be fetched — returns the key itself, rendered
 // with the same vars. Use TFallback for a human-readable default instead.
 // With the network off — test and offline engines, or a non-production process
@@ -265,7 +268,7 @@ func (c *Engine) T(key string, vars map[string]any, opts ...TagOptions) (out str
 
 // TFallback is T with a default: when the key is missing, or the profile's
 // strings cannot be fetched, fallback is returned — rendered with the same
-// `{{var}}` interpolation and plural / ICU rules as a published value (the
+// ICU message rules as a published value (the
 // sdk-ts `i18n.t(key, fallback, vars)` / sdk-ruby `I18n.t(key, fallback, vars)`
 // contract). An empty fallback is honoured as "". With the network off it
 // still returns the key verbatim, like T.
@@ -297,7 +300,7 @@ func (c *Engine) translate(key string, fallback *string, vars map[string]any, o 
 	if !found && fallback != nil {
 		value = *fallback
 	}
-	return formatICUPlurals(interpolate(value, vars), vars, locale)
+	return formatMessage(value, vars, locale)
 }
 
 // I18nInlineData returns `<script id="i18n-data" type="application/json">` with

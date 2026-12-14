@@ -1,10 +1,7 @@
 package shipeasy
 
 import (
-	"fmt"
 	"math"
-	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -14,8 +11,8 @@ import (
 //  1. Suffix keys — with a numeric `count`, T("q.count", {"count": 5}) looks up
 //     `q.count.<category>` (zero/one/two/few/many/other), then `q.count.other`,
 //     then `q.count`.
-//  2. ICU blocks in a value — `{count, plural, =0 {…} one {# …} other {# …}}`;
-//     `#` is the count and an exact `=N` branch wins over the category.
+//  2. ICU `plural` / `selectordinal` blocks in a value — rendered by
+//     formatMessage (i18n_message.go) with pluralCategory / ordinalCategory.
 //
 // Go's stdlib has no CLDR plural data and this module takes no dependencies, so
 // the cardinal rules for common locales are inlined below — the SAME table as
@@ -132,12 +129,125 @@ func localeLang(locale string) string {
 	return strings.ToLower(locale)
 }
 
+// Ordinal rules (CLDR `type="ordinal"`, the `selectordinal` categories) for
+// every language of the cardinal table. Languages not listed here — de, nl,
+// ru, pl, ja, … — have no ordinal distinctions: everything is "other". The
+// conditions use the integer value n, so a fractional number is "other".
+
+func ordEnglish(_ float64, i int64, isInt bool) string {
+	if !isInt {
+		return "other"
+	}
+	m10, m100 := i%10, i%100
+	switch {
+	case m10 == 1 && m100 != 11:
+		return "one"
+	case m10 == 2 && m100 != 12:
+		return "two"
+	case m10 == 3 && m100 != 13:
+		return "few"
+	}
+	return "other"
+}
+
+// fr, ms, vi: only 1 is "one" (1er, 2e).
+func ordOnlyOne(_ float64, i int64, isInt bool) string {
+	if isInt && i == 1 {
+		return "one"
+	}
+	return "other"
+}
+
+func ordSwedish(_ float64, i int64, isInt bool) string {
+	m10, m100 := i%10, i%100
+	if isInt && (m10 == 1 || m10 == 2) && m100 != 11 && m100 != 12 {
+		return "one"
+	}
+	return "other"
+}
+
+func ordItalian(_ float64, i int64, isInt bool) string {
+	if isInt && (i == 11 || i == 8 || i == 80 || i == 800) {
+		return "many"
+	}
+	return "other"
+}
+
+func ordCatalan(_ float64, i int64, isInt bool) string {
+	if !isInt {
+		return "other"
+	}
+	switch i {
+	case 1, 3:
+		return "one"
+	case 2:
+		return "two"
+	case 4:
+		return "few"
+	}
+	return "other"
+}
+
+func ordHungarian(_ float64, i int64, isInt bool) string {
+	if isInt && (i == 1 || i == 5) {
+		return "one"
+	}
+	return "other"
+}
+
+func ordUkrainian(_ float64, i int64, isInt bool) string {
+	if isInt && i%10 == 3 && i%100 != 13 {
+		return "few"
+	}
+	return "other"
+}
+
+func ordBelarusian(_ float64, i int64, isInt bool) string {
+	m10, m100 := i%10, i%100
+	if isInt && (m10 == 2 || m10 == 3) && m100 != 12 && m100 != 13 {
+		return "few"
+	}
+	return "other"
+}
+
+var ordinalRules = map[string]pluralRule{
+	"en": ordEnglish,
+	"fr": ordOnlyOne, "ms": ordOnlyOne, "vi": ordOnlyOne,
+	"sv": ordSwedish,
+	"it": ordItalian,
+	"ca": ordCatalan,
+	"hu": ordHungarian,
+	"uk": ordUkrainian,
+	"be": ordBelarusian,
+}
+
 // pluralCategory is the CLDR cardinal category of n in locale.
 func pluralCategory(locale string, n float64) string {
 	rule, ok := pluralRules[localeLang(locale)]
 	if !ok {
 		rule = ruleOneOther
 	}
+	return applyPluralRule(rule, n)
+}
+
+// ordinalCategory is the CLDR ordinal category of n in locale (the
+// `selectordinal` branch). A language missing from the cardinal table uses the
+// English rules, like pluralCategory; one in it but not in ordinalRules has
+// only "other".
+func ordinalCategory(locale string, n float64) string {
+	lang := localeLang(locale)
+	rule, ok := ordinalRules[lang]
+	if !ok {
+		if _, known := pluralRules[lang]; known {
+			rule = ruleOther
+		} else {
+			rule = ordEnglish
+		}
+	}
+	return applyPluralRule(rule, n)
+}
+
+func applyPluralRule(rule pluralRule, n float64) string {
 	a := math.Abs(n)
 	if math.IsNaN(a) || math.IsInf(a, 0) {
 		return "other"
@@ -201,143 +311,4 @@ func pluralCandidateKeys(key string, vars map[string]any, locale string) []strin
 		return []string{key + ".other", key}
 	}
 	return []string{key + "." + cat, key + ".other", key}
-}
-
-// varString renders an interpolated / `#` value: integral floats drop the
-// ".0" (3.0 → "3"), other numbers use their shortest exact form.
-func varString(v any) string {
-	switch n := v.(type) {
-	case string:
-		return n
-	case float64:
-		return strconv.FormatFloat(n, 'f', -1, 64)
-	case float32:
-		return strconv.FormatFloat(float64(n), 'f', -1, 32)
-	case nil:
-		return ""
-	}
-	if f, ok := numericVar(v); ok {
-		if f == math.Trunc(f) && math.Abs(f) < 1e15 {
-			return strconv.FormatInt(int64(f), 10)
-		}
-	}
-	return fmt.Sprint(v)
-}
-
-var interpolationRe = regexp.MustCompile(`\{\{([^{}]+)\}\}`)
-
-// interpolate replaces each `{{name}}` with vars[name] in ONE pass, so a value
-// that itself contains `{{other}}` is never re-expanded (and the result does not
-// depend on map iteration order). Unknown names are left verbatim.
-func interpolate(s string, vars map[string]any) string {
-	if len(vars) == 0 || !strings.Contains(s, "{{") {
-		return s
-	}
-	return interpolationRe.ReplaceAllStringFunc(s, func(m string) string {
-		if v, ok := vars[m[2:len(m)-2]]; ok {
-			return varString(v)
-		}
-		return m
-	})
-}
-
-var icuPluralHead = regexp.MustCompile(`\{\s*(\w+)\s*,\s*plural\s*,`)
-
-// formatICUPlurals expands ICU plural blocks. A malformed block, or one whose
-// variable is missing / not a number, is left verbatim.
-func formatICUPlurals(text string, vars map[string]any, locale string) string {
-	if !strings.Contains(text, "plural") {
-		return text
-	}
-	var out strings.Builder
-	last, pos := 0, 0
-	for pos <= len(text) {
-		loc := icuPluralHead.FindStringSubmatchIndex(text[pos:])
-		if loc == nil {
-			break
-		}
-		start, headEnd := pos+loc[0], pos+loc[1]
-		name := text[pos+loc[2] : pos+loc[3]]
-		pos = headEnd
-		blockEnd := balancedEnd(text, start)
-		v, ok := numericVar(vars[name])
-		if blockEnd < 0 || !ok {
-			continue
-		}
-		branches, ok := parsePluralBranches(text[headEnd : blockEnd-1])
-		if !ok {
-			continue
-		}
-		num := varString(v)
-		chosen, found := branches["="+num]
-		if !found {
-			chosen, found = branches[pluralCategory(locale, v)]
-		}
-		if !found {
-			chosen, found = branches["other"]
-		}
-		if !found {
-			continue
-		}
-		out.WriteString(text[last:start])
-		out.WriteString(strings.ReplaceAll(formatICUPlurals(chosen, vars, locale), "#", num))
-		last, pos = blockEnd, blockEnd
-	}
-	if last == 0 {
-		return text
-	}
-	out.WriteString(text[last:])
-	return out.String()
-}
-
-// balancedEnd is the index just past the `}` closing the `{` at open, or -1.
-func balancedEnd(s string, open int) int {
-	depth := 0
-	for i := open; i < len(s); i++ {
-		switch s[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return i + 1
-			}
-		}
-	}
-	return -1
-}
-
-func isSpaceByte(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' || b == '\v'
-}
-
-func parsePluralBranches(spec string) (map[string]string, bool) {
-	branches := map[string]string{}
-	i := 0
-	for {
-		for i < len(spec) && isSpaceByte(spec[i]) {
-			i++
-		}
-		if i >= len(spec) {
-			break
-		}
-		selStart := i
-		for i < len(spec) && spec[i] != '{' && !isSpaceByte(spec[i]) {
-			i++
-		}
-		selector := spec[selStart:i]
-		for i < len(spec) && isSpaceByte(spec[i]) {
-			i++
-		}
-		if selector == "" || i >= len(spec) || spec[i] != '{' {
-			return nil, false
-		}
-		end := balancedEnd(spec, i)
-		if end < 0 {
-			return nil, false
-		}
-		branches[selector] = spec[i+1 : end-1]
-		i = end
-	}
-	return branches, true
 }
