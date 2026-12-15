@@ -7,4 +7,4 @@
 package version
 
 // SDK is the SDK's own version. Keep in sync with /VERSION.
-const SDK = "0.30.0"
+const SDK = "0.31.0"

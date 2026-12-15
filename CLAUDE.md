@@ -33,6 +33,41 @@ README should tell a user to construct or call an `Engine`. New user-facing
 capability should get a `Configure`-style or package-level affordance, then be
 documented through that.
 
+## Modules (layout)
+
+The SDK is one core package plus six module packages (see `docs/pages/modules.md`
+and the monorepo `sdk-design` skill, "every SDK is modular"):
+
+- `core/` — shared infra only: `Options` (incl. `Modules []Module`), keys/base
+  URLs, env + network switch, logging, telemetry, internal error reporting,
+  identity (`Attributes`, anon id, `Middleware`), `/collect` transport
+  (`Runtime.PostCollect`), `Client`, the module registry, init/poll lifecycle,
+  test/offline constructors. **Core never imports a module package.** It reaches
+  a module only through the per-engine instance `Module.Start(rt)` returns,
+  via unexported interfaces in `core/module.go` that modules satisfy
+  structurally.
+- `flags/`, `experiments/`, `events/`, `errors/` (package `errors`; docs alias it
+  `seerrors`), `i18n/`, `bugreports/` — each exports `Module`, registers the
+  feeds it needs with `rt.AddFeed` (only `flags` → `/sdk/flags`, `experiments` →
+  both), and owns all of its feature logic.
+- `internal/rules` — the shared gate/experiment evaluator + blob store + signed
+  override cookie, used by `flags` and `experiments` only. `internal/seewire` —
+  the see() wire event, shared by core's internal reporting and `errors`.
+  `internal/version` — the `SDK` version const (**bump it with `VERSION`**;
+  `version_test.go` fails when they disagree). `internal/testhooks` — func vars
+  core fills in `init()` so this module's tests reach internals without new
+  public API.
+- The root package (`shipeasy.go`) is the **all-in-one barrel**: type aliases +
+  re-exports, `AllModules()`, and nil `Options.Modules` ⇒ every module. Its
+  `Engine` wraps `*core.Engine` to keep the old `See`/`T`/`I18n*` methods.
+
+Rules: a read on a missing module warns once per module+API
+(`core.MissingModuleMessage`) and returns the not-ready default — never panics;
+`Override*` test helpers panic. Isolation is tested: `TestModuleIsolation` runs
+`go list -deps` on the single-module programs in `testdata/isolation/` and fails
+if another module (or `internal/rules` outside flags/experiments) is linked.
+Keep the base module free of third-party dependencies.
+
 ## HARD RULE: change the SDK → update the docs in the SAME change
 
 `docs/` is the published, user-facing source of truth (rendered at

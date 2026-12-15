@@ -1,6 +1,6 @@
 ---
 name: shipeasy-go
-description: Use Shipeasy (feature flags, configs, kill switches, A/B experiments, i18n) from Go. Covers Configure() + NewClient(user), GetFlag/GetConfig/Universe().Assign()/GetKillswitch, Track, testing, OpenFeature.
+description: Use Shipeasy (feature flags, configs, kill switches, A/B experiments, i18n) from Go. Covers Configure() + NewClient(user), the module list (core + flags/experiments/events/errors/i18n/bugreports), GetFlag/GetConfig/Universe().Assign()/GetKillswitch, Track, testing, OpenFeature.
 ---
 
 # Shipeasy Go SDK
@@ -22,6 +22,32 @@ go get github.com/shipeasy-ai/sdk-go
 ```go
 import shipeasy "github.com/shipeasy-ai/sdk-go"
 ```
+
+### Modules — link only what you use
+
+The SDK is core + six module packages: `flags` (flags, configs, kill switches),
+`experiments` (universes, exposures, sticky bucketing), `events` (`Track`),
+`errors` (`See` family — import as `seerrors`), `i18n` (`T`, tags, formatters),
+`bugreports` (public bug/feature intake, client key). The all-in-one
+`shipeasy` package links and starts all six. To link only some, import
+`github.com/shipeasy-ai/sdk-go/core` + those modules and list them — ONE
+configure call:
+
+```go
+core.Configure(core.Options{
+    APIKey:  os.Getenv("SHIPEASY_SERVER_KEY"),
+    Modules: []core.Module{flags.Module, seerrors.Module}, // only these fetch/poll/answer
+})
+c := core.NewClient(user)          // same Client as shipeasy.NewClient
+seerrors.See(err).CausesThe("checkout").To("retry")
+```
+
+Under `core`, unset `Modules` starts nothing (one warning). Calling a module you
+did not list never panics: it logs one warning naming the import + entry to add
+and returns the not-ready default (`GetFlag` false, `T` the key, `Track` no-op).
+Test helpers (`OverrideFlag` / `OverrideExperiment`, seeded `TestOptions`)
+panic without their module. Reference:
+<https://shipeasy-ai.github.io/sdk-go/pages/modules.md>
 
 ## Configure once, bind per request
 

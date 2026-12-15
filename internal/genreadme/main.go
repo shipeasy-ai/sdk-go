@@ -33,13 +33,14 @@ type manifest struct {
 }
 
 var pageOrder = []string{
-	"overview", "installation", "configuration", "flags", "configs",
+	"overview", "installation", "configuration", "modules", "flags", "configs",
 	"killswitches", "experiments", "i18n", "error-reporting", "testing",
 	"openfeature", "advanced", "admin-api",
 }
 
 var pageTitle = map[string]string{
 	"overview": "Overview", "installation": "Installation", "configuration": "Configuration",
+	"modules": "Modules",
 	"flags": "Feature flags", "configs": "Dynamic configs", "killswitches": "Kill switches",
 	"experiments": "Experiments", "i18n": "Internationalization", "error-reporting": "Error reporting",
 	"testing": "Testing", "openfeature": "OpenFeature", "advanced": "Advanced",
@@ -50,6 +51,7 @@ var pageBlurb = map[string]string{
 	"overview": "The `Configure()` + `NewClient(user)` model.",
 	"installation": "Install, frameworks (net/http / Gin / Echo), `Configure()` wiring.",
 	"configuration": "Keys, `Attributes`, one-shot vs poll, every option.",
+	"modules": "Core + six module packages: link only the features you use.",
 	"flags": "`GetFlag`, `GetFlagDetail`, defaults.",
 	"configs": "`GetConfig`, `GetConfigOr`, defaults.",
 	"killswitches": "`GetKillswitch`, named switches.",

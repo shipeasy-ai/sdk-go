@@ -44,6 +44,14 @@ _ = a.Get("primary_label", "Sign up") // variant ?? universe default ?? fallback
 | `Configs` | `map[string]any` | forced `GetConfig` results |
 | `Experiments` | `map[string]ExperimentOverride` | forced enrolment for an experiment that exists in a universe (see below) |
 | `Attributes` | `func(any) User` | same transform as `Configure` (default identity) |
+| `Modules` | `[]Module` | the modules to start; `shipeasy.ConfigureForTesting` defaults it to every module (see [Modules](modules.md)) |
+
+Under `core.ConfigureForTesting`, list the modules your code under test uses.
+Seeding `Flags` / `Configs` without `flags.Module`, or `Experiments` without
+`experiments.Module` — like calling `OverrideFlag` / `OverrideExperiment`
+without them — **panics** with a message naming the module to add: an override
+that silently does nothing would hide a broken test. Reads of a missing module
+never panic; they warn once and return their not-ready default.
 
 An `Experiments` seed (and `OverrideExperiment`) **refines** an experiment that
 already lives in a universe — it forces that experiment's variant. It does not

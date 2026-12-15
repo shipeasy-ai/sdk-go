@@ -12,6 +12,29 @@ Import it (the package name is `shipeasy`; alias the import to match):
 import shipeasy "github.com/shipeasy-ai/sdk-go"
 ```
 
+### Link only the modules you use
+
+The SDK is one core package plus six modules — flags, experiments, events,
+errors, i18n and bugreports. `github.com/shipeasy-ai/sdk-go` links all of them.
+To link only what you use, import core and those modules and list them in
+`Configure`:
+
+```go
+import (
+    "github.com/shipeasy-ai/sdk-go/core"
+    "github.com/shipeasy-ai/sdk-go/flags"
+    seerrors "github.com/shipeasy-ai/sdk-go/errors"
+)
+
+core.Configure(core.Options{
+    APIKey:  os.Getenv("SHIPEASY_SERVER_KEY"),
+    Modules: []core.Module{flags.Module, seerrors.Module},
+})
+```
+
+Only listed modules fetch and answer; a call into one you did not list logs one
+warning and returns its not-ready default. See [Modules](modules.md).
+
 ## Configure once, bind per request
 
 `Configure` is the front door — call it **once** at process start. It stores the
@@ -49,6 +72,7 @@ Every field is optional except `APIKey`.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `APIKey` | `string` | — | Server key. Authenticates blob fetches and `/collect`. Keep it server-side. |
+| `Modules` | `[]Module` | every module (`shipeasy.Configure`); none, with a warning (`core.Configure`) | The modules to start — only these fetch, poll and answer. See [Modules](modules.md). |
 | `Attributes` | `func(any) User` | identity | Transform from your user type to a `User`. Applied **once** in `NewClient(user)`. Omit it to pass a `User`/`map[string]any` straight through. |
 | `Poll` | `bool` | `false` | Background poll: an initial fetch plus periodic refresh for a long-running server. Default does a one-shot fetch (serverless-friendly). |
 | `NoInitialFetch` | `bool` | `false` | Suppress even the one-shot fetch (the `init=false` escape hatch). Ignored when `Poll` is true. |

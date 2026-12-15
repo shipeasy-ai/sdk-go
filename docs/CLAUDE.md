@@ -40,9 +40,9 @@ The runtime index. Keep it valid JSON and in sync with the files on disk:
   `KILLSWITCH_KEY`, `EXPERIMENT_KEY`, `EVENT_NAME`, `SUCCESS_EVENT`, `PROFILE`.
 - `skill` — path to the installable skill.
 - `pages` — map of page key → path. The **keys are a fixed vocabulary shared
-  across all SDKs**: `overview, installation, configuration, flags, configs,
-  killswitches, experiments, i18n, error-reporting, testing, openfeature,
-  advanced`. Don't rename keys.
+  across all SDKs**: `overview, installation, configuration, modules, flags,
+  configs, killswitches, experiments, i18n, error-reporting, testing,
+  openfeature, advanced` (plus this SDK's `admin-api`). Don't rename keys.
 - `snippets` — nested `{ group: { leaf: path } }`. Groups: `release`, `metrics`
   (track), `i18n`, `ops` (see). Adding a snippet = add the file **and** its
   manifest entry.

@@ -8,6 +8,11 @@ The Go SDK ships a structured error-reporting surface, `See()`, mirroring
 > Rule of thumb: *if you don't know the consequence of an error, don't handle it
 > here.*
 
+`See()` lives in the **errors** module. The all-in-one package includes it; with
+`core`, import `seerrors "github.com/shipeasy-ai/sdk-go/errors"`, add
+`seerrors.Module` to `Options.Modules`, and call `seerrors.See(...)` — an
+errors-only service fetches no flags or experiments. See [Modules](modules.md).
+
 ## Reporting a handled error
 
 The chain is `See(problem).CausesThe(subject).To(outcome, extras)`. The terminal

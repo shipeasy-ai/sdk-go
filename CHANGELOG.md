@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.31.0 — 2026-12-15
+
+### Modular SDK: core + six module packages, one module list in `Configure`
+
+The SDK is now one core package plus six module packages. Import core and the
+modules you use, list them in `Options.Modules`, and nothing else is compiled
+into your binary or fetched at runtime:
+
+```go
+import (
+    "github.com/shipeasy-ai/sdk-go/core"
+    "github.com/shipeasy-ai/sdk-go/flags"
+    seerrors "github.com/shipeasy-ai/sdk-go/errors"
+)
+
+core.Configure(core.Options{
+    APIKey:  os.Getenv("SHIPEASY_SERVER_KEY"),
+    Modules: []core.Module{flags.Module, seerrors.Module},
+})
+```
+
+- **Packages:** `core` (options, keys, network switch, logging, telemetry,
+  identity + `Middleware`, the `/collect` transport, `Client`, lifecycle,
+  test/offline constructors), `flags` (flags, configs, kill switches),
+  `experiments` (universes, exposures, sticky bucketing), `events` (`Track`),
+  `errors` (the `See` family), `i18n` (`T`, formatters, SSR tags) and
+  `bugreports` (new — see below). Core imports no module; a test builds one
+  single-module program per module and fails if another module is linked.
+- **Only configured modules fetch.** `flags` fetches `/sdk/flags`;
+  `experiments` fetches `/sdk/experiments` and `/sdk/flags`; the others fetch
+  nothing. An errors-only service makes no flag or experiment request and runs
+  no poll loop.
+- **A missing module never panics a read.** It logs one warning per module and
+  API — naming the import path and the `Options.Modules` entry to add — and
+  returns the not-ready default (`GetFlag` false, `GetConfigOr` its default,
+  `Assign` not enrolled, `T` the key, `Track` / `See` nothing sent). The test
+  helpers `OverrideFlag` / `OverrideConfig` / `OverrideExperiment` (and seeded
+  `TestOptions`) panic without their module instead.
+- **`core.Configure` with `Modules` unset starts nothing** and warns once; an
+  explicit empty list is quiet. `TestOptions` / `OfflineOptions` take the same
+  `Modules` field.
+- **New: `bugreports`** — `SubmitPublicBug` / `SubmitPublicFeature` file onto the
+  project's ops queue with the public client key (`Options.ClientKey`), the same
+  intake as the browser SDK and the Admin client, without the `admin` module.
+  Returns `ErrNotConfigured`, `ErrNoClientKey`, `ErrNetworkDisabled` or
+  `ErrPublicTicketsDisabled` (403).
+
+**No change for existing code.** `import shipeasy "github.com/shipeasy-ai/sdk-go"`
+is now the all-in-one package: it re-exports every type and helper (as aliases
+of the core / module types) and defaults `Options.Modules` to every module
+(`shipeasy.AllModules()`), so `shipeasy.Configure`, `NewClient`, `See`, `T`, the
+overrides and the SSR tags behave as before. Setting `Modules` under it narrows
+what runs.
+
+Behaviour notes: `WithRequestOverrides` now verifies the DevTools cookie lazily,
+once per request per engine, on the first read that needs it (it used to verify
+against the configured engine when called). See
+[Modules](docs/pages/modules.md).
+
 ## 0.30.0 — 2026-12-13
 
 ### i18n: the cross-renderer ICU message subset in `T` / `TFallback`

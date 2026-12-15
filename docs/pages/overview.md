@@ -6,6 +6,10 @@ kill switches, A/B experiments, metric tracking, and structured error reporting.
 Evaluation is **local** against a cached copy of the edge blobs — there is no
 network call on the hot path.
 
+The SDK is one core package plus six modules (flags, experiments, events,
+errors, i18n, bugreports). The examples use the all-in-one package, which links
+and starts all of them; to link only what you use, see [Modules](modules.md).
+
 ## Quickstart
 
 ```go

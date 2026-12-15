@@ -77,6 +77,7 @@ func main() {
 | [Overview](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/overview.md) | The `Configure()` + `NewClient(user)` model. |
 | [Installation](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/installation.md) | Install, frameworks (net/http / Gin / Echo), `Configure()` wiring. |
 | [Configuration](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/configuration.md) | Keys, `Attributes`, one-shot vs poll, every option. |
+| [Modules](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/modules.md) | Core + six module packages: link only the features you use. |
 | [Feature flags](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/flags.md) | `GetFlag`, `GetFlagDetail`, defaults. |
 | [Dynamic configs](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/configs.md) | `GetConfig`, `GetConfigOr`, defaults. |
 | [Kill switches](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/killswitches.md) | `GetKillswitch`, named switches. |
