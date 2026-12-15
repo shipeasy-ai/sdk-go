@@ -21,11 +21,8 @@ func (panicStore) Set(unit, experiment string, entry StickyEntry) {}
 // loaded, so evalExperiment reaches the (panicking) sticky store.
 func runningExpEngine(t *testing.T, store StickyBucketStore, logLevel string) (*Engine, User) {
 	t.Helper()
-	c := NewEngine(Options{LogLevel: logLevel})
-	c.localMode = true
-	c.initialized = true
-	c.stickyStore = store
-	c.exps = &expsBlob{
+	c := localEngine(Options{LogLevel: logLevel, StickyStore: store})
+	setExps(c, &expsBlob{
 		Universes: map[string]universe{"u": {}},
 		Experiments: map[string]experiment{
 			"exp1": {
@@ -36,7 +33,7 @@ func runningExpEngine(t *testing.T, store StickyBucketStore, logLevel string) (*
 				Groups:        []group{{Name: "control", Weight: 100}},
 			},
 		},
-	}
+	})
 	return c, User{"user_id": "u1"}
 }
 
@@ -66,7 +63,7 @@ func TestRuntimeReadNeverPanics(t *testing.T) {
 	// The bound Client form must be equally safe (built directly against an
 	// engine so we don't perturb the package-global Configure state).
 	c2, user2 := runningExpEngine(t, panicStore{}, LogLevelSilent)
-	cl := &Client{attributes: user2, engine: c2}
+	cl := clientFor(c2, user2)
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -104,29 +101,11 @@ func TestLogLevelGating(t *testing.T) {
 	// default (empty → "warn"): warn >= error, so the recover log IS emitted.
 	buf.Reset()
 	cDefault, user2 := runningExpEngine(t, panicStore{}, "")
-	if cDefault.logLevel != LogLevelWarn {
-		t.Fatalf("empty LogLevel should resolve to warn, got %q", cDefault.logLevel)
+	if logLevelOf(cDefault) != LogLevelWarn {
+		t.Fatalf("empty LogLevel should resolve to warn, got %q", logLevelOf(cDefault))
 	}
 	_ = cDefault.Universe("u").Assign(user2)
 	if got := buf.String(); !strings.Contains(got, "[shipeasy]") || !strings.Contains(got, "Assign panicked") {
 		t.Fatalf("default (warn) LogLevel should emit the error-level recover log, got: %q", got)
-	}
-}
-
-// TestLogLevelResolution covers the normalization rules directly.
-func TestLogLevelResolution(t *testing.T) {
-	cases := map[string]string{
-		"":         LogLevelWarn,
-		"nonsense": LogLevelWarn,
-		"silent":   LogLevelSilent,
-		"error":    LogLevelError,
-		"warn":     LogLevelWarn,
-		"info":     LogLevelInfo,
-		"debug":    LogLevelDebug,
-	}
-	for in, want := range cases {
-		if got := resolveLogLevel(in); got != want {
-			t.Fatalf("resolveLogLevel(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

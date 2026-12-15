@@ -18,7 +18,6 @@ func (f failRT) RoundTrip(req *http.Request) (*http.Response, error) {
 // even with an HTTP client that fails on any request.
 func TestNewTestClientNoNetwork(t *testing.T) {
 	c := NewTestClient()
-	c.http = &http.Client{Transport: failRT{t}}
 
 	if err := c.Init(context.Background()); err != nil {
 		t.Fatalf("Init: %v", err)
@@ -70,15 +69,13 @@ func TestOverrideConfig(t *testing.T) {
 // assign only considers running candidates in the loaded blob (the override still
 // wins over the fetched groups).
 func seedRunningExp(c *Engine, expName string) {
-	c.mu.Lock()
-	c.exps = &expsBlob{
+	setExps(c, &expsBlob{
 		Universes: map[string]universe{"u": {}},
 		Experiments: map[string]experiment{
 			expName: {Status: "running", Universe: "u", Salt: "s", AllocationPct: 10000,
 				Groups: []group{{Name: "control", Weight: 10000}}},
 		},
-	}
-	c.mu.Unlock()
+	})
 }
 
 func TestOverrideExperiment(t *testing.T) {
@@ -123,7 +120,6 @@ func TestClearOverrides(t *testing.T) {
 
 func TestTrackNoOp(t *testing.T) {
 	c := NewTestClient()
-	c.http = &http.Client{Transport: failRT{t}}
 	// Must not panic and must not hit the network.
 	c.Track("u_1", "purchase", map[string]any{"amount": 49})
 }

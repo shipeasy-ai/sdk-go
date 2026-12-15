@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-func seedClient() *Engine {
-	c := NewTestClient()
-	c.flags = &flagsBlob{
+func seedClient() *Engine { return seedEngine(NewTestClient()) }
+
+func seedEngine(c *Engine) *Engine {
+	setFlags(c, &flagsBlob{
 		Gates: map[string]gate{
 			"new_ui":   {Enabled: true, Salt: "s", RolloutPct: 10000},
 			"off_gate": {Enabled: false, Salt: "s", RolloutPct: 10000},
@@ -18,8 +19,8 @@ func seedClient() *Engine {
 		}{
 			"theme": {Value: map[string]any{"color": "blue"}},
 		},
-	}
-	c.exps = &expsBlob{Experiments: map[string]experiment{}}
+	})
+	setExps(c, &expsBlob{Experiments: map[string]experiment{}})
 	return c
 }
 
@@ -142,12 +143,12 @@ func TestI18nScriptTag(t *testing.T) {
 // configuredClient is a local engine carrying the SSR tag defaults Configure
 // would have set, so the helpers can be called with no options at all.
 func configuredClient() *Engine {
-	c := seedClient()
-	c.clientKey = "sdk_client_cfg"
-	c.projectID = "proj_cfg"
-	c.profile = "fr:prod"
-	c.cdnBaseURL = "https://cdn.example.test"
-	return c
+	return seedEngine(localEngine(Options{
+		ClientKey:  "sdk_client_cfg",
+		ProjectID:  "proj_cfg",
+		Profile:    "fr:prod",
+		CDNBaseURL: "https://cdn.example.test",
+	}))
 }
 
 func TestTagsDefaultFromConfigure(t *testing.T) {

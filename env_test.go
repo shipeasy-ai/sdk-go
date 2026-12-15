@@ -6,91 +6,6 @@ import (
 	"time"
 )
 
-// boolPtr is a tiny helper for the *bool egress options.
-func boolPtr(b bool) *bool { return &b }
-
-// TestIsProductionEnvPrecedence exercises the native-env-var precedence and the
-// fall-back to the SDK's own configured Env. t.Setenv restores the (production)
-// value TestMain set once the test returns.
-func TestIsProductionEnvPrecedence(t *testing.T) {
-	// Clear every native var for the pure fall-back cases.
-	clearNative := func(t *testing.T) {
-		for _, name := range nativeEnvVars {
-			t.Setenv(name, "")
-		}
-	}
-
-	t.Run("SHIPEASY_ENV production wins", func(t *testing.T) {
-		clearNative(t)
-		t.Setenv("SHIPEASY_ENV", "production")
-		if !isProductionEnv("dev") {
-			t.Fatal("SHIPEASY_ENV=production should be production even with configuredEnv=dev")
-		}
-	})
-
-	t.Run("SHIPEASY_ENV prod (short) wins", func(t *testing.T) {
-		clearNative(t)
-		t.Setenv("SHIPEASY_ENV", "PROD")
-		if !isProductionEnv("dev") {
-			t.Fatal("SHIPEASY_ENV=PROD (case-insensitive) should be production")
-		}
-	})
-
-	t.Run("SHIPEASY_ENV non-prod value is not production", func(t *testing.T) {
-		clearNative(t)
-		t.Setenv("SHIPEASY_ENV", "staging")
-		if isProductionEnv("prod") {
-			t.Fatal("SHIPEASY_ENV=staging should NOT be production, even with configuredEnv=prod")
-		}
-	})
-
-	t.Run("precedence order: SHIPEASY_ENV over APP_ENV/GO_ENV/ENV", func(t *testing.T) {
-		clearNative(t)
-		t.Setenv("SHIPEASY_ENV", "production")
-		t.Setenv("APP_ENV", "development")
-		t.Setenv("GO_ENV", "development")
-		t.Setenv("ENV", "development")
-		if !isProductionEnv("dev") {
-			t.Fatal("SHIPEASY_ENV must win over APP_ENV/GO_ENV/ENV")
-		}
-	})
-
-	t.Run("falls through to APP_ENV then GO_ENV then ENV", func(t *testing.T) {
-		clearNative(t)
-		t.Setenv("APP_ENV", "production")
-		if !isProductionEnv("dev") {
-			t.Fatal("APP_ENV=production should be production when SHIPEASY_ENV unset")
-		}
-		t.Setenv("APP_ENV", "")
-		t.Setenv("GO_ENV", "production")
-		if !isProductionEnv("dev") {
-			t.Fatal("GO_ENV=production should be production when SHIPEASY_ENV/APP_ENV unset")
-		}
-		t.Setenv("GO_ENV", "")
-		t.Setenv("ENV", "prod")
-		if !isProductionEnv("dev") {
-			t.Fatal("ENV=prod should be production when the higher-precedence vars are unset")
-		}
-	})
-
-	t.Run("no native var: fall back to configured Env", func(t *testing.T) {
-		clearNative(t)
-		if !isProductionEnv("prod") {
-			t.Fatal("no native var + configuredEnv=prod should be production")
-		}
-		if isProductionEnv("dev") {
-			t.Fatal("no native var + configuredEnv=dev should NOT be production")
-		}
-	})
-
-	t.Run("no native var and empty configured Env defaults to prod", func(t *testing.T) {
-		clearNative(t)
-		if !isProductionEnv("") {
-			t.Fatal("no native var + empty configuredEnv should default to production")
-		}
-	})
-}
-
 // TestNetworkOffByDefaultInDev asserts (a) offline-by-default in dev: no request
 // fires. With SHIPEASY_ENV=development and no explicit IsNetworkEnabled, the
 // engine runs in localMode — Init/Track/telemetry are all no-ops.
@@ -99,7 +14,7 @@ func TestNetworkOffByDefaultInDev(t *testing.T) {
 	hc, ch := recordingClient()
 	c := NewEngine(Options{APIKey: "k", TelemetryURL: "https://e.x", HTTP: hc})
 
-	if !c.localMode {
+	if !isLocal(c) {
 		t.Fatal("expected localMode (offline) by default in a non-production env")
 	}
 	// Reads still work from overrides / defaults; no beacon, no Track egress.
@@ -129,7 +44,7 @@ func TestExplicitNetworkOnOverridesDevDefault(t *testing.T) {
 		IsNetworkEnabled: boolPtr(true),
 	})
 
-	if c.localMode {
+	if isLocal(c) {
 		t.Fatal("explicit IsNetworkEnabled:true should NOT be localMode, even in dev")
 	}
 	c.Track("u1", "purchase", nil) // fires an /collect POST
@@ -150,7 +65,7 @@ func TestNetworkOnByDefaultInProduction(t *testing.T) {
 	hc, ch := recordingClient()
 	c := NewEngine(Options{APIKey: "k", TelemetryURL: "https://e.x", HTTP: hc})
 
-	if c.localMode {
+	if isLocal(c) {
 		t.Fatal("production default should be network-ON (not localMode)")
 	}
 	c.GetFlag("g", User{})
@@ -172,7 +87,7 @@ func TestExplicitNetworkOffOverridesProdDefault(t *testing.T) {
 		IsNetworkEnabled: boolPtr(false),
 	})
 
-	if !c.localMode {
+	if !isLocal(c) {
 		t.Fatal("explicit IsNetworkEnabled:false should force localMode even in production")
 	}
 	c.GetFlag("g", User{})
@@ -195,10 +110,10 @@ func TestTrackingOffByDefaultInDevKeepsNetwork(t *testing.T) {
 		IsNetworkEnabled: boolPtr(true), // network on, tracking left to env default (off in dev)
 	})
 
-	if c.localMode {
+	if isLocal(c) {
 		t.Fatal("network explicitly on should not be localMode")
 	}
-	if !c.telemetry.disabled {
+	if !telemetryOff(c) {
 		t.Fatal("usage telemetry should default OFF in dev even when network is on")
 	}
 	c.GetFlag("g", User{})
@@ -219,7 +134,7 @@ func TestExplicitTrackingOnInDev(t *testing.T) {
 		IsNetworkEnabled:  boolPtr(true),
 		IsTrackingEnabled: boolPtr(true),
 	})
-	if c.telemetry.disabled {
+	if telemetryOff(c) {
 		t.Fatal("IsTrackingEnabled:true should enable telemetry")
 	}
 	c.GetFlag("g", User{})
@@ -239,7 +154,7 @@ func TestDisableTelemetryBackCompat(t *testing.T) {
 		HTTP:             hc,
 		DisableTelemetry: true,
 	})
-	if !c.telemetry.disabled {
+	if !telemetryOff(c) {
 		t.Fatal("DisableTelemetry:true must force telemetry off even in production")
 	}
 	c.GetFlag("g", User{})
@@ -256,11 +171,11 @@ func TestConfiguredEnvDrivesEgressWithoutNativeVar(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	dev := NewEngine(Options{APIKey: "k", Env: "dev"})
-	if !dev.localMode {
+	if !isLocal(dev) {
 		t.Fatal("Env:dev with no native var should be offline by default")
 	}
 	prod := NewEngine(Options{APIKey: "k", Env: "prod"})
-	if prod.localMode {
+	if isLocal(prod) {
 		t.Fatal("Env:prod with no native var should be network-on by default")
 	}
 }

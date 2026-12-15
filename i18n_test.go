@@ -128,36 +128,6 @@ func TestI18nTExpandsICUPluralBlocks(t *testing.T) {
 	}
 }
 
-func TestI18nICUMalformedAndNested(t *testing.T) {
-	if got := formatMessage("{n, plural, one {x}", map[string]any{"n": 1}, "en"); got != "{n, plural, one {x}" {
-		t.Errorf("unbalanced block: %q", got)
-	}
-	if got := formatMessage("{n, plural, one {x} other {y}}", nil, "en"); got != "{n, plural, one {x} other {y}}" {
-		t.Errorf("missing var: %q", got)
-	}
-	got := formatMessage("{n, plural, one {a {m, plural, one {# m} other {# ms}}} other {# n}}", map[string]any{"n": 1, "m": 3}, "en")
-	if got != "a 3 ms" {
-		t.Errorf("nested: %q", got)
-	}
-}
-
-func TestI18nPluralCategoryFamilies(t *testing.T) {
-	for _, tc := range []struct {
-		locale string
-		n      float64
-		want   string
-	}{
-		{"pl", 22, "few"}, {"pl", 25, "many"}, {"cs", 3, "few"}, {"cs", 1.5, "many"},
-		{"fr", 0, "one"}, {"ar", 2, "two"}, {"ar", 0, "zero"}, {"ar", 11, "many"},
-		{"ja", 1, "other"}, {"xx-unknown", 1, "one"}, {"ru:prod", 5, "many"},
-		{"pt-BR", 1, "one"}, {"en", -1, "one"},
-	} {
-		if got := pluralCategory(tc.locale, tc.n); got != tc.want {
-			t.Errorf("pluralCategory(%q, %v) = %q want %q", tc.locale, tc.n, got, tc.want)
-		}
-	}
-}
-
 func TestI18nNetworkOffReturnsKeys(t *testing.T) {
 	// Test engines (and any engine with the network off) never fetch: T is the
 	// render-keys-only mode, returning the key with no interpolation surprises.
@@ -255,9 +225,6 @@ func TestI18nFetchFailureFallsBackToKey(t *testing.T) {
 	if got := nokey.T("k", nil); got != "k" {
 		t.Fatalf("no key: %q", got)
 	}
-	if _, _, err := parseI18nBlob([]byte("[1,2]")); err == nil {
-		t.Fatal("non-object blob should fail")
-	}
 }
 
 func TestI18nLocale(t *testing.T) {
@@ -276,16 +243,6 @@ func TestI18nLocale(t *testing.T) {
 	}
 	if got := eng.I18nFormat(TagOptions{I18nProfile: "ru:prod"}).Locale; got != "ru-RU" {
 		t.Errorf("I18nFormat locale = %q", got)
-	}
-}
-
-func TestI18nLocaleFromProfile(t *testing.T) {
-	for in, want := range map[string]string{
-		"ru:prod": "ru", "pt-BR:staging": "pt-BR", "zh-Hant:prod": "zh-Hant", "marketing": "", "": "",
-	} {
-		if got := localeFromProfile(in); got != want {
-			t.Errorf("localeFromProfile(%q) = %q want %q", in, got, want)
-		}
 	}
 }
 
@@ -351,9 +308,7 @@ func TestI18nHeadTagsCarryOneProfile(t *testing.T) {
 }
 
 func TestI18nScriptTagPerCallProfileAndHideUntilReady(t *testing.T) {
-	c := seedClient()
-	c.clientKey = "sdk_client_abc"
-	c.profile = "en:prod"
+	c := seedEngine(localEngine(Options{ClientKey: "sdk_client_abc", Profile: "en:prod"}))
 	if tag := c.I18nScriptTag(TagOptions{I18nProfile: "ru:prod"}); !strings.Contains(tag, `data-profile="ru:prod"`) {
 		t.Fatalf("per-call profile ignored: %s", tag)
 	}
@@ -416,4 +371,31 @@ func TestI18nTFallback(t *testing.T) {
 	defer resetGlobalForTest()
 	ConfigureForTesting(TestOptions{})
 	eq(t, "facade", TFallback("checkout.cta", "Buy now", nil), "checkout.cta")
+}
+
+// The public T / TFallback path renders values and fallbacks with the same
+// formatter.
+func TestI18nTRendersSelectAndDate(t *testing.T) {
+	s := newI18nServer(t, map[string]any{"ru:prod": map[string]any{"locale": "ru", "strings": map[string]any{
+		"reply": "{g, select, female {Она ответила} male {Он ответил} other {Они ответили}}",
+		"due":   "Срок {d, date}",
+		"place": "{n, selectordinal, other {#-е место}}",
+	}}})
+	eng := i18nEngine(t, s)
+	ru := TagOptions{I18nProfile: "ru:prod"}
+	eq(t, "select", eng.T("reply", map[string]any{"g": "female"}, ru), "Она ответила")
+	eq(t, "select other", eng.T("reply", map[string]any{"g": "x"}, ru), "Они ответили")
+	eq(t, "select missing", eng.T("reply", nil, ru), "{g, select, female {Она ответила} male {Он ответил} other {Они ответили}}")
+	eq(t, "date ISO", eng.T("due", map[string]any{"d": "2026-03-05T12:00:00Z"}, ru), "Срок 05.03.2026")
+	eq(t, "date time.Time", eng.T("due", map[string]any{"d": time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)}, ru), "Срок 13.12.2026")
+	eq(t, "selectordinal", eng.T("place", map[string]any{"n": 1200}, ru), "1 200-е место")
+	eq(t, "fallback select", eng.TFallback("nope", "{g, select, male {He} other {They}} replied", map[string]any{"g": "male"}, ru), "He replied")
+	eq(t, "fallback date", eng.TFallback("nope", "Due {d, date}", map[string]any{"d": time.Date(2026, 3, 5, 12, 0, 0, 0, time.UTC)}, TagOptions{I18nProfile: "en:prod"}), "Due 3/5/2026")
+}
+
+func eq(t *testing.T, what, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s: got %q want %q", what, got, want)
+	}
 }

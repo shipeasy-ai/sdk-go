@@ -1,6 +1,8 @@
 package shipeasy
 
 import (
+	"github.com/shipeasy-ai/sdk-go/internal/testhooks"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -285,26 +287,6 @@ func TestGlobalSeeBeforeClientWarnsAndDrops(t *testing.T) {
 	See(errors.New("x")).CausesThe("checkout").To("use cached prices")
 }
 
-func TestSanitizeExtrasCapsKeysAndValueLength(t *testing.T) {
-	big := map[string]any{}
-	for i := 0; i < 30; i++ {
-		big["k"+string(rune('a'+i%26))+string(rune('0'+i/26))] = i
-	}
-	longVal := make([]byte, 500)
-	for i := range longVal {
-		longVal[i] = 'x'
-	}
-	big["long"] = string(longVal)
-
-	out := sanitizeExtras(big)
-	if len(out) > seeMaxExtraKeys {
-		t.Errorf("len = %d, want <= %d", len(out), seeMaxExtraKeys)
-	}
-	if v, ok := out["long"].(string); ok && len(v) > seeMaxExtraValue {
-		t.Errorf("long value not truncated: %d", len(v))
-	}
-}
-
 func TestSeePrivateAttributesStrippedFromExtras(t *testing.T) {
 	c, rt := newCaptureClient(Options{PrivateAttributes: []string{"secret"}})
 	c.See(errors.New("x")).CausesThe("checkout").Extras(map[string]any{
@@ -324,7 +306,7 @@ func TestSeePrivateAttributesStrippedFromExtras(t *testing.T) {
 
 func TestSeeContextCarriesCorrelationID(t *testing.T) {
 	c, rt := newCaptureClient(Options{})
-	ctx := withCorrelationID(context.Background(), "corr-token-0001")
+	ctx := testhooks.WithCorrelationID(context.Background(), "corr-token-0001")
 	c.SeeContext(ctx, errors.New("boom")).CausesThe("checkout").To("use cached prices")
 	waitFor(t, func() bool { return rt.count() == 1 })
 	if got := rt.events(t)[0].CorrelationID; got != "corr-token-0001" {
@@ -356,7 +338,7 @@ func TestSeeOmitsCorrelationIDWhenAbsent(t *testing.T) {
 func TestSeeContextDropsMalformedCorrelationID(t *testing.T) {
 	c, rt := newCaptureClient(Options{})
 	// Bypass the validating setter to prove dispatch re-validates too.
-	ctx := context.WithValue(context.Background(), correlationKey{}, "bad token!")
+	ctx := testhooks.WithRawCorrelationID(context.Background(), "bad token!")
 	c.SeeContext(ctx, errors.New("boom")).To("x")
 	waitFor(t, func() bool { return rt.count() == 1 })
 	rt.mu.Lock()

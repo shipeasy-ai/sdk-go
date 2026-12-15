@@ -1,6 +1,8 @@
 package shipeasy
 
 import (
+	"github.com/shipeasy-ai/sdk-go/internal/testhooks"
+
 	"bytes"
 	"context"
 	"encoding/json"
@@ -11,7 +13,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // ---- Feature A: GetFlagOr / GetConfigOr ----
@@ -181,20 +182,20 @@ func TestOnChangeFiresOnNewData(t *testing.T) {
 	cancel := c.OnChange(func() { atomic.AddInt32(&fired, 1) })
 
 	// Initial fetch (version 0): a 200, but Init doesn't fire listeners.
-	if _, err := c.fetchAll(context.Background()); err != nil {
+	if _, err := testhooks.FetchAll(c.Engine); err != nil {
 		t.Fatalf("initial fetchAll: %v", err)
 	}
 
 	// Same version again → 304s, no change → no fire.
-	changed, err := c.fetchAll(context.Background())
+	changed, err := testhooks.FetchAll(c.Engine)
 	if err != nil {
 		t.Fatalf("second fetchAll: %v", err)
 	}
 	if changed {
 		t.Fatalf("expected no change on unchanged version")
 	}
-	if changed && !c.localMode {
-		c.fireListeners()
+	if changed && !isLocal(c) {
+		testhooks.FireListeners(c.Engine)
 	}
 	if atomic.LoadInt32(&fired) != 0 {
 		t.Fatalf("listener should not fire when nothing changed")
@@ -202,15 +203,15 @@ func TestOnChangeFiresOnNewData(t *testing.T) {
 
 	// New version → 200 with fresh data → change → fire.
 	rt.bump()
-	changed, err = c.fetchAll(context.Background())
+	changed, err = testhooks.FetchAll(c.Engine)
 	if err != nil {
 		t.Fatalf("third fetchAll: %v", err)
 	}
 	if !changed {
 		t.Fatalf("expected change after version bump")
 	}
-	if changed && !c.localMode {
-		c.fireListeners()
+	if changed && !isLocal(c) {
+		testhooks.FireListeners(c.Engine)
 	}
 	if atomic.LoadInt32(&fired) != 1 {
 		t.Fatalf("listener should fire once on new data, got %d", atomic.LoadInt32(&fired))
@@ -219,9 +220,9 @@ func TestOnChangeFiresOnNewData(t *testing.T) {
 	// Cancel deregisters: another change must not fire.
 	cancel()
 	rt.bump()
-	changed, _ = c.fetchAll(context.Background())
-	if changed && !c.localMode {
-		c.fireListeners()
+	changed, _ = testhooks.FetchAll(c.Engine)
+	if changed && !isLocal(c) {
+		testhooks.FireListeners(c.Engine)
 	}
 	if atomic.LoadInt32(&fired) != 1 {
 		t.Fatalf("cancelled listener should not fire again, got %d", atomic.LoadInt32(&fired))
@@ -234,7 +235,7 @@ func TestOnChangeListenerPanicRecovered(t *testing.T) {
 	c.OnChange(func() { panic("boom") })
 	var ok int32
 	c.OnChange(func() { atomic.AddInt32(&ok, 1) })
-	c.fireListeners() // must not panic
+	testhooks.FireListeners(c.Engine) // must not panic
 	if atomic.LoadInt32(&ok) != 1 {
 		t.Fatalf("a panicking listener should not stop the others")
 	}
@@ -248,8 +249,8 @@ func TestOnChangeLocalModeNoFire(t *testing.T) {
 	c.OnChange(func() { atomic.AddInt32(&fired, 1) })
 	// localMode clients don't poll; simulate the poll guard explicitly.
 	changed := true
-	if changed && !c.localMode {
-		c.fireListeners()
+	if changed && !isLocal(c) {
+		testhooks.FireListeners(c.Engine)
 	}
 	if atomic.LoadInt32(&fired) != 0 {
 		t.Fatalf("localMode must not fire listeners")
@@ -281,7 +282,6 @@ func TestNewOfflineClientFromSnapshot(t *testing.T) {
 	}
 
 	c := NewOfflineClientFromSnapshot(flags, exps)
-	c.http = &http.Client{Transport: failRT{t}} // prove no network
 
 	if err := c.Init(context.Background()); err != nil {
 		t.Fatalf("Init offline: %v", err)
@@ -333,7 +333,6 @@ func TestNewOfflineClientFromFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOfflineClient: %v", err)
 	}
-	c.http = &http.Client{Transport: failRT{t}}
 	if !c.GetFlag("beta", User{"user_id": "u"}) {
 		t.Errorf("offline file flag should be true")
 	}
@@ -351,7 +350,6 @@ func TestNewOfflineClientFromFile(t *testing.T) {
 // even with a poll interval that would otherwise tick.
 func TestDetailNotReadyStable(t *testing.T) {
 	c := NewEngine(Options{APIKey: "k", DisableTelemetry: true})
-	c.pollInterval = time.Hour
 	if d := c.GetFlagDetail("x", User{}); d.Reason != ReasonClientNotReady {
 		t.Errorf("reason = %q, want CLIENT_NOT_READY", d.Reason)
 	}

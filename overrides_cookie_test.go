@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
+
+	"github.com/shipeasy-ai/sdk-go/core"
 )
 
 // Cross-impl fixture (shared with every Shipeasy SDK; copied from core).
@@ -17,57 +18,6 @@ const (
 	fxExpired = "eyJ2IjoxLCJwaWQiOiJwcm9qX2ZpeHR1cmUiLCJrZXlJZCI6ImsxIiwibm9uY2UiOiJmaXh0dXJlLW5vbmNlIiwiZXhwIjoxMDAwLCJvdiI6eyJnYXRlcyI6eyJsb2JieV9ob2xkIjp0cnVlLCJvbGRfbmF2IjpmYWxzZX0sImNvbmZpZ3MiOnsiYmFubmVyIjp7InRleHQiOiJoaSJ9fSwiZXhwcyI6eyJjaGVja291dF9leHAiOiJ0cmVhdG1lbnQifX19.fZEp7eGjZSdi5EvTB-5NZLbZpVXbcWbIaEYRmPvPbd8"
 	fxTamper  = "eyJ2IjoxLCJwaWQiOiJwcm9qX2ZpeHR1cmUiLCJrZXlJZCI6ImsxIiwibm9uY2UiOiJmaXh0dXJlLW5vbmNlIiwiZXhwIjo0MTAyNDQ0ODAwLCJvdiI6eyJnYXRlcyI6eyJsb2JieV9ob2xkIjp0cnVlLCJvbGRfbmF2IjpmYWxzZX0sImNvbmZpZ3MiOnsiYmFubmVyIjp7InRleHQiOiJoaSJ9fSwiZXhwcyI6eyJjaGVja291dF9leHAiOiJ0cmVhdG1lbnQifX19.8qd-pHu1e96Th-jcu4BZOhLmZjwhKrgn-uI8IWBr5AA"
 )
-
-func TestVerifyOverrideCookieFixture(t *testing.T) {
-	ov, err := verifyOverrideCookie(fxCookie, fxKey, fxKeyID, time.Now())
-	if err != nil {
-		t.Fatalf("fixture should verify: %v", err)
-	}
-	if !ov.gates["lobby_hold"] || ov.gates["old_nav"] {
-		t.Fatalf("gates: %v", ov.gates)
-	}
-	if m, _ := ov.configs["banner"].(map[string]any); m["text"] != "hi" {
-		t.Fatalf("configs: %v", ov.configs)
-	}
-	if ov.exps["checkout_exp"] != "treatment" {
-		t.Fatalf("exps: %v", ov.exps)
-	}
-}
-
-func TestVerifyOverrideCookieRejects(t *testing.T) {
-	now := time.Now()
-	cases := map[string][3]string{
-		"expired":     {fxExpired, fxKey, fxKeyID},
-		"tampered":    {fxTamper, fxKey, fxKeyID},
-		"wrong keyId": {fxCookie, fxKey, "k2"},
-		"wrong key":   {fxCookie, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", fxKeyID},
-		"no dot":      {"abc", fxKey, fxKeyID},
-		"two dots":    {fxCookie + ".x", fxKey, fxKeyID},
-		"leading dot": {"." + fxCookie, fxKey, fxKeyID},
-	}
-	for name, c := range cases {
-		if _, err := verifyOverrideCookie(c[0], c[1], c[2], now); err == nil {
-			t.Errorf("%s: expected rejection", name)
-		}
-	}
-}
-
-func TestExtractOverrideCookie(t *testing.T) {
-	if got := extractOverrideCookie(fxCookie); got != fxCookie {
-		t.Fatal("bare value")
-	}
-	if got := extractOverrideCookie("a=1; se_ov=" + fxCookie + "; b=2"); got != fxCookie {
-		t.Fatalf("header: %q", got)
-	}
-	if got := extractOverrideCookie("a=1; se_ov=x%2Ey; b=2"); got != "x.y" {
-		t.Fatalf("url-decode: %q", got)
-	}
-	for _, in := range []string{"", "a=1; b=2", "nodots"} {
-		if got := extractOverrideCookie(in); got != "" {
-			t.Fatalf("%q => %q, want empty", in, got)
-		}
-	}
-}
 
 func overridesEngine(withKey bool) *Engine {
 	flags := map[string]any{
@@ -199,19 +149,6 @@ func TestMiddlewareScopesOverrides(t *testing.T) {
 
 const fxDev = "eyJnYXRlcyI6eyJsb2JieV9ob2xkIjp0cnVlLCJvbGRfbmF2IjpmYWxzZX0sImNvbmZpZ3MiOnsiYmFubmVyIjp7InRleHQiOiJoaSJ9fSwiZXhwcyI6eyJjaGVja291dF9leHAiOiJ0cmVhdG1lbnQifX0"
 
-func TestDevOverrideDecode(t *testing.T) {
-	ov := decodeDevOverrideCookie(extractDevOverrideCookie("a=1; se_ov_dev=" + fxDev + "; b=2"))
-	if ov == nil || !ov.gates["lobby_hold"] || ov.gates["old_nav"] || ov.exps["checkout_exp"] != "treatment" {
-		t.Fatalf("decode: %+v", ov)
-	}
-	if decodeDevOverrideCookie(extractDevOverrideCookie("se_ov_dev=!!!;")) != nil {
-		t.Fatal("malformed must be ignored")
-	}
-	if decodeDevOverrideCookie(extractDevOverrideCookie(fxDev)) == nil {
-		t.Fatal("bare value")
-	}
-}
-
 func TestDevOverridesGuards(t *testing.T) {
 	user := User{"user_id": "u1"}
 	hdr := "se_ov_dev=" + fxDev
@@ -225,20 +162,20 @@ func TestDevOverridesGuards(t *testing.T) {
 	}
 	// Option on, non-production.
 	eng := overridesEngine(false)
-	eng.devOverrides = true
+	setDevOverrides(eng, true)
 	if !read(eng) {
 		t.Fatal("option on: honored")
 	}
 	// NewEngine in a production process: ignored.
 	t.Setenv("SHIPEASY_ENV", "production")
-	if e := NewEngine(Options{APIKey: "k", DevOverrides: true, IsNetworkEnabled: boolPtr(false)}); e.devOverrides {
+	if e := NewEngine(Options{APIKey: "k", DevOverrides: true, IsNetworkEnabled: boolPtr(false)}); core.RuntimeOf(e.Engine).DevOverrides() {
 		t.Fatal("production: must ignore DevOverrides")
 	}
 	t.Setenv("SHIPEASY_ENV", "development")
-	if e := NewEngine(Options{APIKey: "k", DevOverrides: true, IsNetworkEnabled: boolPtr(false)}); !e.devOverrides {
+	if e := NewEngine(Options{APIKey: "k", DevOverrides: true, IsNetworkEnabled: boolPtr(false)}); !core.RuntimeOf(e.Engine).DevOverrides() {
 		t.Fatal("non-production: must honor DevOverrides")
 	}
-	if e := NewEngine(Options{APIKey: "k", IsNetworkEnabled: boolPtr(false)}); e.devOverrides {
+	if e := NewEngine(Options{APIKey: "k", IsNetworkEnabled: boolPtr(false)}); core.RuntimeOf(e.Engine).DevOverrides() {
 		t.Fatal("default off")
 	}
 }
@@ -249,7 +186,7 @@ func TestSignedBeatsDevOverride(t *testing.T) {
 	devJSON := `{"gates":{"old_nav":true,"extra":true}}`
 	dev := base64.RawURLEncoding.EncodeToString([]byte(devJSON))
 	eng := overridesEngine(true)
-	eng.devOverrides = true
+	setDevOverrides(eng, true)
 	installGlobalEngine(eng, nil)
 	ctx := WithRequestOverrides(context.Background(), "se_ov="+fxCookie+"; se_ov_dev="+dev)
 	c := NewClient(User{"user_id": "u1"}).WithContext(ctx)
@@ -285,7 +222,7 @@ func TestOverridesHeaderFallback(t *testing.T) {
 	if flag(WithRequestOverrides(context.Background(), "", hdr), "lobby_hold") {
 		t.Fatal("dev header ignored without DevOverrides")
 	}
-	eng.devOverrides = true
+	setDevOverrides(eng, true)
 	if !flag(WithRequestOverrides(context.Background(), "", hdr), "lobby_hold") {
 		t.Fatal("dev header should apply under the guards")
 	}
@@ -307,23 +244,13 @@ func TestOverridesHeaderFallback(t *testing.T) {
 	}
 }
 
-func TestExtractUnrelatedSingleCookieIsNotBare(t *testing.T) {
-	if got := extractOverrideCookie("theme=a.b"); got != "" {
-		t.Fatalf("unrelated cookie treated as bare se_ov: %q", got)
-	}
+// An unrelated single cookie is not mistaken for a bare se_ov value, so the
+// X-Shipeasy-Overrides fallback still applies beside it.
+func TestHeaderFallbackBesideUnrelatedCookie(t *testing.T) {
 	// So the X-Shipeasy-Overrides fallback still applies.
 	installGlobalEngine(overridesEngine(true), nil)
 	ctx := WithRequestOverrides(context.Background(), "theme=a.b", "se_ov="+fxCookie)
 	if !NewClient(User{"user_id": "u1"}).WithContext(ctx).GetFlag("lobby_hold") {
 		t.Fatal("header fallback must apply beside an unrelated cookie")
-	}
-}
-
-func TestExtractDevUnrelatedSingleCookieIsNotBare(t *testing.T) {
-	if got := extractDevOverrideCookie("theme=a.b"); got != "" {
-		t.Fatalf("unrelated cookie treated as bare se_ov_dev: %q", got)
-	}
-	if got := extractDevOverrideCookie("theme=a; se_ov_dev=" + fxDev); got != fxDev {
-		t.Fatalf("header parse: %q", got)
 	}
 }

@@ -118,9 +118,8 @@ func TestTrackNoPrivateAttributesPassThrough(t *testing.T) {
 func TestAssignEnrolledEmitsOneExposure(t *testing.T) {
 	cs := newCollectServer(t)
 	c := cs.liveClient(Options{})
-	c.exps = runningExp("saltvalue", 10000,
-		[]group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}})
-	c.initialized = true
+	setExps(c, runningExp("saltvalue", 10000,
+		[]group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}}))
 
 	// On-read exposure: Assign() alone logs nothing; the first Get() fires it.
 	got := c.Universe("u").Assign(User{"user_id": "u42"})
@@ -160,8 +159,7 @@ func TestAssignEnrolledEmitsOneExposure(t *testing.T) {
 func TestAssignPeekDoesNotEmitExposure(t *testing.T) {
 	cs := newCollectServer(t)
 	c := cs.liveClient(Options{})
-	c.exps = runningExp("saltvalue", 10000, []group{{Name: "control", Weight: 10000}})
-	c.initialized = true
+	setExps(c, runningExp("saltvalue", 10000, []group{{Name: "control", Weight: 10000}}))
 
 	a := c.Universe("u").Assign(User{"user_id": "u42"})
 	a.Peek("anything", nil)
@@ -176,8 +174,7 @@ func TestAssignPeekDoesNotEmitExposure(t *testing.T) {
 func TestAssignExposureDeduped(t *testing.T) {
 	cs := newCollectServer(t)
 	c := cs.liveClient(Options{})
-	c.exps = runningExp("saltvalue", 10000, []group{{Name: "control", Weight: 10000}})
-	c.initialized = true
+	setExps(c, runningExp("saltvalue", 10000, []group{{Name: "control", Weight: 10000}}))
 
 	cs.expect(1, func() { c.Universe("u").Assign(User{"user_id": "u42"}).Get("x", nil) })
 	// Second assign+read for the same unit must NOT emit — assert no extra POST.
@@ -191,8 +188,7 @@ func TestAssignExposureDeduped(t *testing.T) {
 func TestAssignNotEnrolledNoExposure(t *testing.T) {
 	cs := newCollectServer(t)
 	c := cs.liveClient(Options{})
-	c.exps = runningExp("s", 0, []group{{Name: "control", Weight: 10000}})
-	c.initialized = true
+	setExps(c, runningExp("s", 0, []group{{Name: "control", Weight: 10000}}))
 
 	// No POST expected; call, read, and assert nothing was captured.
 	a := c.Universe("u").Assign(User{"user_id": "u42"})
@@ -220,21 +216,20 @@ func runningExp(salt string, alloc int, groups []group) *expsBlob {
 // group (the deterministic pick would have moved them).
 func TestStickyWeightChangeKeepsUser(t *testing.T) {
 	store := NewInMemoryStickyStore()
-	c := NewOfflineClientFromSnapshot(nil, nil)
-	c.stickyStore = store
+	c := localEngine(Options{StickyStore: store})
 
 	// Find a user whose deterministic group flips when weights invert.
 	groupsA := []group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}}
 	var unit string
 	var firstGroup string
 	for _, u := range []string{"u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8"} {
-		c.exps = runningExp("saltvalue", 10000, groupsA)
+		setExps(c, runningExp("saltvalue", 10000, groupsA))
 		first := c.Universe("u").Assign(User{"user_id": u})
 		// Now flip weights heavily and ask a FRESH (no-store) client what the
 		// deterministic pick would be.
 		fresh := NewOfflineClientFromSnapshot(nil, nil)
-		fresh.exps = runningExp("saltvalue", 10000,
-			[]group{{Name: "control", Weight: 9999}, {Name: "treatment", Weight: 1}})
+		setExps(fresh, runningExp("saltvalue", 10000,
+			[]group{{Name: "control", Weight: 9999}, {Name: "treatment", Weight: 1}}))
 		det := fresh.Universe("u").Assign(User{"user_id": u})
 		if first.Group != det.Group {
 			unit = u
@@ -248,8 +243,8 @@ func TestStickyWeightChangeKeepsUser(t *testing.T) {
 
 	// Apply the same heavy weight flip on the STICKY client. The stickied user
 	// must keep firstGroup.
-	c.exps = runningExp("saltvalue", 10000,
-		[]group{{Name: "control", Weight: 9999}, {Name: "treatment", Weight: 1}})
+	setExps(c, runningExp("saltvalue", 10000,
+		[]group{{Name: "control", Weight: 9999}, {Name: "treatment", Weight: 1}}))
 	after := c.Universe("u").Assign(User{"user_id": unit})
 	if after.Group != firstGroup {
 		t.Errorf("sticky weight change: group moved %q -> %q, want stable", firstGroup, after.Group)
@@ -260,12 +255,11 @@ func TestStickyWeightChangeKeepsUser(t *testing.T) {
 // a brand-new user who falls outside the smaller allocation.
 func TestStickyAllocationShrink(t *testing.T) {
 	store := NewInMemoryStickyStore()
-	c := NewOfflineClientFromSnapshot(nil, nil)
-	c.stickyStore = store
+	c := localEngine(Options{StickyStore: store})
 	groups := []group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}}
 
 	// Enrol everyone at 100% allocation; record each user's group.
-	c.exps = runningExp("saltvalue", 10000, groups)
+	setExps(c, runningExp("saltvalue", 10000, groups))
 	enrolled := map[string]string{}
 	for _, u := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
 		r := c.Universe("u").Assign(User{"user_id": u})
@@ -279,7 +273,7 @@ func TestStickyAllocationShrink(t *testing.T) {
 
 	// Shrink allocation hard. A user with no sticky entry must be subject to the
 	// allocation gate; a stickied user must skip it and stay in.
-	c.exps = runningExp("saltvalue", 1, groups)
+	setExps(c, runningExp("saltvalue", 1, groups))
 
 	// Stickied users keep their group regardless of the shrink.
 	for u, g := range enrolled {
@@ -292,7 +286,7 @@ func TestStickyAllocationShrink(t *testing.T) {
 	// A fresh user against a fresh store IS subject to the 1bp allocation gate —
 	// almost certainly denied. Use a no-store client to prove the gate bites.
 	fresh := NewOfflineClientFromSnapshot(nil, nil)
-	fresh.exps = runningExp("saltvalue", 1, groups)
+	setExps(fresh, runningExp("saltvalue", 1, groups))
 	deniedSeen := false
 	for _, u := range []string{"zz1", "zz2", "zz3", "zz4", "zz5"} {
 		if !fresh.Universe("u").Assign(User{"user_id": u}).Enrolled {
@@ -309,11 +303,10 @@ func TestStickyAllocationShrink(t *testing.T) {
 // entry and forcing a re-bucket (the stored group is ignored).
 func TestStickySaltChangeReshuffles(t *testing.T) {
 	store := NewInMemoryStickyStore()
-	c := NewOfflineClientFromSnapshot(nil, nil)
-	c.stickyStore = store
+	c := localEngine(Options{StickyStore: store})
 	groups := []group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}}
 
-	c.exps = runningExp("oldsalt12345", 10000, groups)
+	setExps(c, runningExp("oldsalt12345", 10000, groups))
 	first := c.Universe("u").Assign(User{"user_id": "user-x"})
 	if !first.Enrolled {
 		t.Fatal("precondition: user-x enrolled")
@@ -328,7 +321,7 @@ func TestStickySaltChangeReshuffles(t *testing.T) {
 
 	// New salt → new prefix → stored entry (old prefix) ignored → re-bucket. The
 	// store is overwritten with the new prefix.
-	c.exps = runningExp("newsalt67890", 10000, groups)
+	setExps(c, runningExp("newsalt67890", 10000, groups))
 	after := c.Universe("u").Assign(User{"user_id": "user-x"})
 	if !after.Enrolled {
 		t.Fatal("user-x should still enrol under the new salt")
@@ -346,8 +339,8 @@ func TestStickySaltChangeReshuffles(t *testing.T) {
 // repeated calls are purely deterministic.
 func TestNoStickyStoreDeterministic(t *testing.T) {
 	c := NewOfflineClientFromSnapshot(nil, nil)
-	c.exps = runningExp("saltvalue", 10000,
-		[]group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}})
+	setExps(c, runningExp("saltvalue", 10000,
+		[]group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}}))
 	a := c.Universe("u").Assign(User{"user_id": "det"})
 	b := c.Universe("u").Assign(User{"user_id": "det"})
 	if a.Group != b.Group {

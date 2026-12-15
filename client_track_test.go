@@ -8,10 +8,7 @@ import (
 // server as the process-wide global, with the identity attrs transform, so
 // NewClient(user) builds a bound Client that egresses to the test server.
 func bindGlobal(eng *Engine) {
-	globalEngineMu.Lock()
-	globalEngine = eng
-	globalAttrs = identityAttrsFn
-	globalEngineMu.Unlock()
+	installGlobalEngine(eng, nil)
 	SetDefaultEngine(eng)
 }
 
@@ -76,7 +73,7 @@ func TestBoundClientAssignUsesBoundAttrs(t *testing.T) {
 
 	cs := newCollectServer(t)
 	eng := cs.liveClient(Options{})
-	eng.exps = &expsBlob{
+	setExps(eng, &expsBlob{
 		Universes: map[string]universe{"u": {}},
 		Experiments: map[string]experiment{
 			"exp": {
@@ -87,8 +84,7 @@ func TestBoundClientAssignUsesBoundAttrs(t *testing.T) {
 				Groups:        []group{{Name: "control", Weight: 5000}, {Name: "treatment", Weight: 5000}},
 			},
 		},
-	}
-	eng.initialized = true
+	})
 	bindGlobal(eng)
 
 	c := NewClient(User{"user_id": "u42"})

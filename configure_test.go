@@ -1,35 +1,14 @@
 package shipeasy
 
 import (
-	"sync"
 	"testing"
 )
-
-// resetGlobalsForTest wipes the process-wide Configure state so each test starts
-// clean. Configure uses sync.Once (first-config-wins in production); tests reset
-// the Once and the globals directly to exercise both the configured and the
-// not-configured paths in one process.
-func resetGlobalsForTest() {
-	globalEngineMu.Lock()
-	globalEngine = nil
-	globalAttrs = nil
-	globalEngineMu.Unlock()
-	configureOnce = sync.Once{}
-	SetDefaultEngine(nil)
-}
 
 // seedGlobalEngine installs an offline (no-network) engine + attribute transform
 // as the package globals, mimicking what Configure does but without the network
 // fetch. flags is a raw /sdk/flags body.
 func seedGlobalEngine(flags any, attrs func(any) User) {
-	eng := NewOfflineClientFromSnapshot(flags, nil)
-	globalEngineMu.Lock()
-	globalEngine = eng
-	if attrs == nil {
-		attrs = identityAttrsFn
-	}
-	globalAttrs = attrs
-	globalEngineMu.Unlock()
+	eng, _ := ConfigureForOffline(OfflineOptions{Snapshot: &Snapshot{Flags: flags}, Attributes: attrs})
 	SetDefaultEngine(eng)
 }
 
@@ -94,8 +73,8 @@ func TestConfigureAttributesTransformApplied(t *testing.T) {
 		t.Errorf("transform not applied: GetFlag(pro_feature) = false, want true (Tier->plan=pro)")
 	}
 	// The bound attribute map must be the TRANSFORMED one.
-	if c.attributes["plan"] != "pro" || c.attributes["user_id"] != "acct1" {
-		t.Errorf("bound attributes = %v, want {user_id:acct1 plan:pro}", c.attributes)
+	if clientAttrs(c)["plan"] != "pro" || clientAttrs(c)["user_id"] != "acct1" {
+		t.Errorf("bound attributes = %v, want {user_id:acct1 plan:pro}", clientAttrs(c))
 	}
 
 	free := NewClient(&account{ID: "acct2", Tier: "free"})
@@ -170,8 +149,8 @@ func TestConfigureFirstWins(t *testing.T) {
 	if e1 != e2 {
 		t.Errorf("Configure is not first-wins: second call built a new engine")
 	}
-	if e1.apiKey != "k1" {
-		t.Errorf("engine apiKey = %q, want k1 (first config wins)", e1.apiKey)
+	if apiKeyOf(e1) != "k1" {
+		t.Errorf("engine apiKey = %q, want k1 (first config wins)", apiKeyOf(e1))
 	}
 	if ConfiguredEngine() != e1 {
 		t.Errorf("ConfiguredEngine() did not return the configured engine")

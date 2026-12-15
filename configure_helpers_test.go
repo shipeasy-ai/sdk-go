@@ -6,13 +6,10 @@ import "testing"
 // each test starts clean (the ConfigureFor* siblings replace, but Configure is
 // first-wins via the Once).
 func resetGlobalForTest() {
-	globalEngineMu.Lock()
-	if globalEngine != nil {
-		globalEngine.Destroy()
+	if e := ConfiguredEngine(); e != nil {
+		e.Destroy()
 	}
-	globalEngine = nil
-	globalAttrs = nil
-	globalEngineMu.Unlock()
+	resetGlobalsForTest()
 }
 
 func TestConfigureForTestingSeedsAndReplaces(t *testing.T) {

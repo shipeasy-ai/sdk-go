@@ -3,6 +3,8 @@ package shipeasy
 import (
 	"os"
 	"testing"
+
+	"github.com/shipeasy-ai/sdk-go/internal/testhooks"
 )
 
 // TestMain is the package-wide test bootstrap. It forces the internal
@@ -35,7 +37,7 @@ import (
 // would break. Tests that specifically assert the dev/prod branching override
 // SHIPEASY_ENV locally with t.Setenv (see env_test.go).
 func TestMain(m *testing.M) {
-	internalIngestKey = internalPlaceholderKey
+	testhooks.MakeInternalReportInert()
 	_ = os.Setenv("SHIPEASY_ENV", "production")
 	os.Exit(m.Run())
 }

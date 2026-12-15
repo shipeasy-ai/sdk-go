@@ -25,8 +25,8 @@ func universeSeg(universe, uid string) uint32 {
 // flags + exps blobs.
 func assignEngine(flags *flagsBlob, exps *expsBlob) *Engine {
 	c := NewTestClient()
-	c.flags = flags
-	c.exps = exps
+	setFlags(c, flags)
+	setExps(c, exps)
 	return c
 }
 
