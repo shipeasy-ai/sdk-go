@@ -59,6 +59,11 @@ once per request per engine, on the first read that needs it (it used to verify
 against the configured engine when called). See
 [Modules](docs/pages/modules.md).
 
+### Admin client: three new error codes
+
+- **Admin client:** `ErrorCode` gains `GENERATOR_NOT_CONNECTED`, `GENERATOR_BALANCE`
+  and `SPEND_LIMIT`, resynced from the admin API spec.
+
 ## 0.30.0 — 2026-12-13
 
 ### i18n: the cross-renderer ICU message subset in `T` / `TFallback`
