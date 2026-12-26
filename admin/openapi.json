@@ -2531,7 +2531,8 @@
           "AGENT_NOT_CONNECTED",
           "GENERATOR_NOT_CONNECTED",
           "GENERATOR_BALANCE",
-          "SPEND_LIMIT"
+          "SPEND_LIMIT",
+          "PUBLISHER_NOT_CONNECTED"
         ],
         "x-enum-descriptions": {
           "BAD_REQUEST": "Malformed request (bad JSON, missing project scope).",
@@ -2561,7 +2562,8 @@
           "AGENT_NOT_CONNECTED": "The named AI agent type has no connected trigger connector in this project — list the available agents (`ops agents list` / `GET /api/admin/agent-profiles`) and use one of those, or connect the agent under Settings → Triggers.",
           "GENERATOR_NOT_CONNECTED": "The project has no media generator connected, or the connected key is no longer accepted — a person connects Higgsfield under Settings → Trails.",
           "GENERATOR_BALANCE": "The project's balance at the media generator is too low for the request — a person adds funds there.",
-          "SPEND_LIMIT": "The request would cost more than the project allows — past its limit for one generation, or past what is left of its limit for the day (resets 00:00 UTC). A person changes either under Settings → Trails."
+          "SPEND_LIMIT": "The request would cost more than the project allows — past its limit for one generation, or past what is left of its limit for the day (resets 00:00 UTC). A person changes either under Settings → Trails.",
+          "PUBLISHER_NOT_CONNECTED": "The project has no social publisher connected, or the connected key is no longer accepted — a person connects Zernio under Settings → Trails."
         }
       },
       "Error": {

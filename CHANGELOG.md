@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Admin client:** `ErrorCode` gains `PUBLISHER_NOT_CONNECTED`, resynced from the admin API spec.
+
 ## 0.31.0 — 2026-12-15
 
 ### Modular SDK: core + six module packages, one module list in `Configure`

@@ -48,6 +48,7 @@ const (
 	ERRORCODE_GENERATOR_NOT_CONNECTED ErrorCode = "GENERATOR_NOT_CONNECTED"
 	ERRORCODE_GENERATOR_BALANCE ErrorCode = "GENERATOR_BALANCE"
 	ERRORCODE_SPEND_LIMIT ErrorCode = "SPEND_LIMIT"
+	ERRORCODE_PUBLISHER_NOT_CONNECTED ErrorCode = "PUBLISHER_NOT_CONNECTED"
 )
 
 // All allowed values of ErrorCode enum
@@ -80,6 +81,7 @@ var AllowedErrorCodeEnumValues = []ErrorCode{
 	"GENERATOR_NOT_CONNECTED",
 	"GENERATOR_BALANCE",
 	"SPEND_LIMIT",
+	"PUBLISHER_NOT_CONNECTED",
 }
 
 func (v *ErrorCode) UnmarshalJSON(src []byte) error {
