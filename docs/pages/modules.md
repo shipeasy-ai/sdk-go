@@ -119,43 +119,9 @@ against either works with the other.
 
 ## Public bug and feature intake — `bugreports`
 
-`bugreports` files a ticket onto your project's ops queue with the **public
-client key** (`Options.ClientKey`, an `sdk_client_…` key with the
-`tickets:public_create` scope) — the same intake the browser SDK and the
-[Admin API client](admin-api.md) use, without adding the Admin client's
-separate Go module.
-
-```go
-// Assumes core.Configure ran at startup with ClientKey set and
-// bugreports.Module in Modules.
-ticket, err := bugreports.SubmitPublicBug(ctx, bugreports.Bug{
-    Title:            "Checkout 500s on Safari",  // required
-    StepsToReproduce: "Open the cart on iOS Safari and tap the price row.",
-    Priority:         "high",                     // nice_to_have | medium | high | critical
-    Tags:             []string{"ios", "checkout"},
-    User:             map[string]any{"user_id": u.ID}, // snapshots what the reporter had on
-})
-if err != nil {
-    // ErrNoClientKey, ErrNetworkDisabled, ErrPublicTicketsDisabled (403), …
-}
-fmt.Println(ticket.Number, ticket.Deduped)
-```
-
-When the report is for one of your customers only, name them with `Scope`. Triage can
-then limit the change to them, behind a feature flag Shipeasy creates:
-
-```go
-bugreports.SubmitPublicFeature(ctx, bugreports.FeatureRequest{
-    Title: "PO number on invoices",
-    Scope: &bugreports.Scope{Attr: "org_id", Value: org.ID, Label: org.Name},
-})
-```
-
-`SubmitPublicFeature(ctx, bugreports.FeatureRequest{Title: ...})` files a
-feature request. Items are filed as `pending_approval`, and a repeat of an open
-ticket's title dedupes onto it (`Deduped: true`). Like every other request it
-honours the network switch: outside production (or in a test / offline engine)
-it returns `ErrNetworkDisabled` and sends nothing.
+`SubmitPublicBug` and `SubmitPublicFeature` file onto your project's
+ops queue with the **client** key. Setup, every field, and filing for one
+customer with `Scope` are in [Bug and feature reports](bug-reports.md).
 
 ## OpenFeature
 

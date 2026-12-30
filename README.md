@@ -84,6 +84,7 @@ func main() {
 | [Experiments](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/experiments.md) | `GetExperiment`, `LogExposure`, `Track`. |
 | [Internationalization](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/i18n.md) | SSR bootstrap + i18n loader tags. |
 | [Error reporting](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/error-reporting.md) | `See()` structured error reporting. |
+| [Bug and feature reports](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/bug-reports.md) | File tickets from your app, and `Scope` one to a single customer. |
 | [Testing](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/testing.md) | `ConfigureForTesting` / `ConfigureForOffline`, overrides. |
 | [OpenFeature](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/openfeature.md) | `NewGlobalProvider` (OpenFeature server provider). |
 | [Advanced](https://github.com/shipeasy-ai/sdk-go/blob/main/docs/pages/advanced.md) | Anon-id middleware, private attributes, sticky bucketing, SSR. |

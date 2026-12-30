@@ -72,6 +72,7 @@ lives in the global config — failing loudly surfaces the misconfiguration).
 - [Experiments](experiments.md) — `Universe(name).Assign()`, `Assignment`, `Track`.
 - [i18n](i18n.md) — server-side `T()` with plurals, locale formatters, and the SSR head tags for the browser loader.
 - [Error reporting](error-reporting.md) — the `See()` surface.
+- [Bug and feature reports](bug-reports.md) — `SubmitPublicBug`, `SubmitPublicFeature`, `Scope` for one customer.
 - [Testing](testing.md) — `ConfigureForTesting`, `ConfigureForOffline`, the `Override*` helpers.
 - [OpenFeature](openfeature.md) — `NewGlobalProvider()`.
 - [Advanced](advanced.md) — manual exposure, private attributes, bucketBy, sticky bucketing, anon-id middleware.

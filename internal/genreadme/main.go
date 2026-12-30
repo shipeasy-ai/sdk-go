@@ -34,7 +34,7 @@ type manifest struct {
 
 var pageOrder = []string{
 	"overview", "installation", "configuration", "modules", "flags", "configs",
-	"killswitches", "experiments", "i18n", "error-reporting", "testing",
+	"killswitches", "experiments", "i18n", "error-reporting", "bug-reports", "testing",
 	"openfeature", "advanced", "admin-api",
 }
 
@@ -43,6 +43,7 @@ var pageTitle = map[string]string{
 	"modules": "Modules",
 	"flags": "Feature flags", "configs": "Dynamic configs", "killswitches": "Kill switches",
 	"experiments": "Experiments", "i18n": "Internationalization", "error-reporting": "Error reporting",
+	"bug-reports": "Bug and feature reports",
 	"testing": "Testing", "openfeature": "OpenFeature", "advanced": "Advanced",
 	"admin-api": "Admin API client",
 }
@@ -58,6 +59,7 @@ var pageBlurb = map[string]string{
 	"experiments": "`GetExperiment`, `LogExposure`, `Track`.",
 	"i18n": "SSR bootstrap + i18n loader tags.",
 	"error-reporting": "`See()` structured error reporting.",
+	"bug-reports": "File tickets from your app, and `Scope` one to a single customer.",
 	"testing": "`ConfigureForTesting` / `ConfigureForOffline`, overrides.",
 	"openfeature": "`NewGlobalProvider` (OpenFeature server provider).",
 	"advanced": "Anon-id middleware, private attributes, sticky bucketing, SSR.",

@@ -21,7 +21,7 @@ Reach for the Shipeasy CLI or MCP for those; they speak the complete spec.
 Keeping the vendored contract small is what keeps the generated client small.
 
 Only filing public tickets? The base SDK's `bugreports` module does that with
-the client key and no extra Go module — see [Modules](modules.md#public-bug-and-feature-intake--bugreports).
+the client key and no extra Go module — see [Bug and feature reports](bug-reports.md).
 
 It is **off by default**: `admin` is a **separate Go module**, so the base SDK
 never pulls it in. Opt in explicitly:
