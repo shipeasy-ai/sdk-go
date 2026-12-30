@@ -368,7 +368,7 @@ func TestBugreportsPostsWithTheClientKey(t *testing.T) {
 		DisableInternalErrorReporting: true,
 	})
 	r := bugreports.For(e)
-	tk, err := r.SubmitPublicBug(context.Background(), bugreports.Bug{Title: "Checkout button dead", Priority: "high"})
+	tk, err := r.SubmitPublicBug(context.Background(), bugreports.Bug{Title: "Checkout button dead", Priority: "high", Scope: &bugreports.Scope{Attr: "org_id", Value: "acme"}})
 	if err != nil {
 		t.Fatalf("SubmitPublicBug: %v", err)
 	}
@@ -380,6 +380,9 @@ func TestBugreportsPostsWithTheClientKey(t *testing.T) {
 	}
 	if gotBody["title"] != "Checkout button dead" || gotBody["priority"] != "high" {
 		t.Fatalf("body = %v", gotBody)
+	}
+	if scope, _ := gotBody["scope"].(map[string]any); len(scope) != 2 || scope["attr"] != "org_id" || scope["value"] != "acme" {
+		t.Fatalf("scope = %v", gotBody["scope"])
 	}
 	if _, err := r.SubmitPublicFeature(context.Background(), bugreports.FeatureRequest{Title: "Dark mode"}); !errors.Is(err, bugreports.ErrPublicTicketsDisabled) {
 		t.Fatalf("403: err = %v, want ErrPublicTicketsDisabled", err)

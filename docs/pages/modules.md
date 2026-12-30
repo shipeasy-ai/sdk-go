@@ -141,6 +141,16 @@ if err != nil {
 fmt.Println(ticket.Number, ticket.Deduped)
 ```
 
+When the report is for one of your customers only, name them with `Scope`. Triage can
+then limit the change to them, behind a feature flag Shipeasy creates:
+
+```go
+bugreports.SubmitPublicFeature(ctx, bugreports.FeatureRequest{
+    Title: "PO number on invoices",
+    Scope: &bugreports.Scope{Attr: "org_id", Value: org.ID, Label: org.Name},
+})
+```
+
 `SubmitPublicFeature(ctx, bugreports.FeatureRequest{Title: ...})` files a
 feature request. Items are filed as `pending_approval`, and a repeat of an open
 ticket's title dedupes onto it (`Deduped: true`). Like every other request it

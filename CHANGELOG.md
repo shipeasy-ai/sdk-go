@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.32.0 — 2026-12-30
+
+### Say which customer a report is for
 
 - **Admin client:** `ErrorCode` gains `PUBLISHER_NOT_CONNECTED`, resynced from the admin API spec.
 - **Admin client:** a public bug or feature request takes `scope`, the one user or account of
   yours it is for (`PublicTicketScope`: `attr`, `value`, `label`). Triage can then limit the
-  change to them.
+  change to them, behind a feature flag Shipeasy creates.
+- The `bugreports` module takes it as `Scope`.
 
 ## 0.31.0 — 2026-12-15
 

@@ -54,6 +54,18 @@ var (
 	ErrPublicTicketsDisabled = errors.New("shipeasy: public ticket creation is not enabled for this project")
 )
 
+// Scope is the one user or account of yours a report is for. Triage can then
+// limit the change to them, behind a feature flag Shipeasy creates.
+type Scope struct {
+	// Attr is the user attribute that identifies the scope ("org_id", …), under
+	// the name you evaluate flags with. Empty means "user_id": one end user.
+	Attr string `json:"attr,omitempty"`
+	// Value is that attribute's value. Required.
+	Value string `json:"value"`
+	// Label is the name to show on the ticket; empty shows Value.
+	Label string `json:"label,omitempty"`
+}
+
 // Bug is a public bug report. Only Title is required.
 type Bug struct {
 	Title            string `json:"title"`
@@ -73,6 +85,8 @@ type Bug struct {
 	// with). Shipeasy snapshots the flags, kill switches and experiments they
 	// had on onto the ticket.
 	User map[string]any `json:"user,omitempty"`
+	// Scope names the one customer the bug is for; nil means everyone.
+	Scope *Scope `json:"scope,omitempty"`
 	// DedupKey makes a repeat re-trigger the open ticket instead of filing again.
 	DedupKey string `json:"dedupKey,omitempty"`
 }
@@ -89,7 +103,9 @@ type FeatureRequest struct {
 	UserAgent     string         `json:"userAgent,omitempty"`
 	Context       map[string]any `json:"context,omitempty"`
 	User          map[string]any `json:"user,omitempty"`
-	DedupKey      string         `json:"dedupKey,omitempty"`
+	// Scope names the one customer the request is for; nil means everyone.
+	Scope    *Scope `json:"scope,omitempty"`
+	DedupKey string `json:"dedupKey,omitempty"`
 }
 
 // Ticket is the filed (or deduped-to) ticket.
