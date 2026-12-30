@@ -19,7 +19,7 @@ import (
 // checks if the CreatePublicFeatureRequestRequest type satisfies the MappedNullable interface at compile time
 var _ MappedNullable = &CreatePublicFeatureRequestRequest{}
 
-// CreatePublicFeatureRequestRequest Body for `POST /ops/feature-request`. The same feature-request fields as `CreateFeatureRequestRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `dedupKey`.
+// CreatePublicFeatureRequestRequest Body for `POST /ops/feature-request`. The same feature-request fields as `CreateFeatureRequestRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `user`, `scope` and `dedupKey`.
 type CreatePublicFeatureRequestRequest struct {
 	// One-line feature-request title (no leading/trailing whitespace).
 	Title string `json:"title" validate:"regexp=^\\\\S(.*\\\\S)?$"`
@@ -47,6 +47,8 @@ type CreatePublicFeatureRequestRequest struct {
 	Context map[string]interface{} `json:"context,omitempty"`
 	// The reporter's SDK identity — the same user attribute object your app passes to the Shipeasy SDK to evaluate flags (`user_id`, `anonymous_id`, `email`, plus any targeting attributes). When present, Shipeasy evaluates every feature flag, kill switch and running experiment for this user at filing time and stores the result on the ticket as `context.reporter`, so triage (and any agent working the ticket) sees exactly which features the reporter had on. The browser and React Native devtools attach the identified user automatically. Omit it (or send `null`) to file without a feature snapshot.
 	User map[string]interface{} `json:"user,omitempty"`
+	// The one user or account of yours this request is for, e.g. `{ \"attr\": \"org_id\", \"value\": \"acme\", \"label\": \"Acme Inc\" }`. Shown on the ticket. If the change turns out to be specific to them, triage offers to build it for that scope only, behind a flag limited to it. Reports without a `dedupKey` dedupe per scope, so two customers asking for the same thing file two tickets. A `dedupKey` repeat never changes the ticket's scope; one that arrives from another scope is noted in the \"re-triggered\" comment. Omit it (or send `null`) when the feature is for everyone.
+	Scope NullablePublicTicketScope `json:"scope,omitempty"`
 	// Caller-chosen dedupe identity for this request, stored on the ticket. Behaves exactly as on `POST /ops/bug`: a repeat carrying the same key refreshes the open ticket already holding it (fields overwritten, a \"re-triggered\" comment appended) and returns `deduped: true` with `updated: true`, instead of filing a second one.
 	DedupKey *string `json:"dedupKey,omitempty"`
 	// Where this request's completion notification lands.
@@ -541,6 +543,48 @@ func (o *CreatePublicFeatureRequestRequest) SetUser(v map[string]interface{}) {
 	o.User = v
 }
 
+// GetScope returns the Scope field value if set, zero value otherwise (both if not set or set to explicit null).
+func (o *CreatePublicFeatureRequestRequest) GetScope() PublicTicketScope {
+	if o == nil || IsNil(o.Scope.Get()) {
+		var ret PublicTicketScope
+		return ret
+	}
+	return *o.Scope.Get()
+}
+
+// GetScopeOk returns a tuple with the Scope field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+// NOTE: If the value is an explicit nil, `nil, true` will be returned
+func (o *CreatePublicFeatureRequestRequest) GetScopeOk() (*PublicTicketScope, bool) {
+	if o == nil {
+		return nil, false
+	}
+	return o.Scope.Get(), o.Scope.IsSet()
+}
+
+// HasScope returns a boolean if a field has been set.
+func (o *CreatePublicFeatureRequestRequest) HasScope() bool {
+	if o != nil && o.Scope.IsSet() {
+		return true
+	}
+
+	return false
+}
+
+// SetScope gets a reference to the given NullablePublicTicketScope and assigns it to the Scope field.
+func (o *CreatePublicFeatureRequestRequest) SetScope(v PublicTicketScope) {
+	o.Scope.Set(&v)
+}
+// SetScopeNil sets the value for Scope to be an explicit nil
+func (o *CreatePublicFeatureRequestRequest) SetScopeNil() {
+	o.Scope.Set(nil)
+}
+
+// UnsetScope ensures that no value is present for Scope, not even an explicit nil
+func (o *CreatePublicFeatureRequestRequest) UnsetScope() {
+	o.Scope.Unset()
+}
+
 // GetDedupKey returns the DedupKey field value if set, zero value otherwise.
 func (o *CreatePublicFeatureRequestRequest) GetDedupKey() string {
 	if o == nil || IsNil(o.DedupKey) {
@@ -661,6 +705,9 @@ func (o CreatePublicFeatureRequestRequest) ToMap() (map[string]interface{}, erro
 	}
 	if o.User != nil {
 		toSerialize["user"] = o.User
+	}
+	if o.Scope.IsSet() {
+		toSerialize["scope"] = o.Scope.Get()
 	}
 	if !IsNil(o.DedupKey) {
 		toSerialize["dedupKey"] = o.DedupKey

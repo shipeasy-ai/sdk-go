@@ -281,7 +281,7 @@
       "post": {
         "operationId": "createPublicBug",
         "summary": "File a bug",
-        "description": "Files one bug onto a project's queue, awaiting human approval. This is the **public** intake: it authenticates with a *client* SDK key rather than an admin key, so it can be called from a CLI, an installer script, a devtools overlay, or any shipped code — the same places a client key already lives.\n\nThree gates decide whether a ticket is filed, and nothing else the caller sends can widen them:\n\n1. the key is a `client` key carrying the `tickets:public_create` scope,\n2. the key's project has public ticket creation enabled, and\n3. the item is filed as `pending_approval` — parked out of the work queue until a human promotes it in the dashboard.\n\nThe project is the key's own project; there is no `X-Project-Id` to pass and no way to file into someone else's queue. Repeat submissions of the same title dedupe against the open ticket already tracking it, which returns `200` with `deduped: true` instead of filing again.\n\nSend a `dedupKey` to own that grain yourself — the same key from a monitor, a job, or a retried install re-triggers its open ticket: the ticket's fields are refreshed from the new payload and a \"re-triggered\" comment is appended (`200` with `deduped: true, updated: true`), so one recurring failure stays one ticket with its history intact.\n\nThis endpoint is served by the Shipeasy **edge worker** (`api.shipeasy.ai`), not the admin API — see `servers` below.\n\n**Use case:** `shipeasy setup` fails on a customer's machine and self-reports the failure with the user's consent — `{ \"title\": \"Setup failed at Feature installs\", \"stepsToReproduce\": \"…\", \"actualResult\": \"…\" }`.",
+        "description": "Files one bug onto a project's queue, awaiting human approval. This is the **public** intake: it authenticates with a *client* SDK key rather than an admin key, so it can be called from a CLI, an installer script, a devtools overlay, or any shipped code — the same places a client key already lives.\n\nThree gates decide whether a ticket is filed, and nothing else the caller sends can widen them:\n\n1. the key is a `client` key carrying the `tickets:public_create` scope,\n2. the key's project has public ticket creation enabled, and\n3. the item is filed as `pending_approval` — parked out of the work queue until a human promotes it in the dashboard.\n\nThe project is the key's own project; there is no `X-Project-Id` to pass and no way to file into someone else's queue. Repeat submissions of the same title dedupe against the open ticket already tracking it, which returns `200` with `deduped: true` instead of filing again.\n\nSend a `dedupKey` to own that grain yourself — the same key from a monitor, a job, or a retried install re-triggers its open ticket: the ticket's fields are refreshed from the new payload and a \"re-triggered\" comment is appended (`200` with `deduped: true, updated: true`), so one recurring failure stays one ticket with its history intact.\n\nFiling on behalf of one of your own users or accounts? Send `scope` — `{ \"attr\": \"org_id\", \"value\": \"acme\", \"label\": \"Acme Inc\" }`. The ticket shows who it is for, and when the change turns out to be specific to them, triage offers to build it for that scope only, behind a feature flag limited to it.\n\nThis endpoint is served by the Shipeasy **edge worker** (`api.shipeasy.ai`), not the admin API — see `servers` below.\n\n**Use case:** `shipeasy setup` fails on a customer's machine and self-reports the failure with the user's consent — `{ \"title\": \"Setup failed at Feature installs\", \"stepsToReproduce\": \"…\", \"actualResult\": \"…\" }`.",
         "tags": [
           "Ops"
         ],
@@ -325,6 +325,18 @@
                     "priority": "high",
                     "reporterEmail": "alice@acme.dev",
                     "pageUrl": "https://acme.dev/cart"
+                  }
+                },
+                "scoped": {
+                  "summary": "For one of your customers",
+                  "description": "The ticket names the account it was filed for, so triage can offer to fix it for that account alone.",
+                  "value": {
+                    "title": "Totals round to whole euros on Acme's invoices",
+                    "scope": {
+                      "attr": "org_id",
+                      "value": "acme",
+                      "label": "Acme Inc"
+                    }
                   }
                 }
               }
@@ -394,7 +406,7 @@
       "post": {
         "operationId": "createPublicFeatureRequest",
         "summary": "File a feature request",
-        "description": "Files one feature request onto a project's queue, awaiting human approval. The feature-request counterpart to `POST /ops/bug`, with the same three gates: a `client` key carrying `tickets:public_create`, a project that has opted in, and a `pending_approval` state forced server-side.\n\nThe project is the key's own project; there is no `X-Project-Id` to pass. Repeat submissions of the same title dedupe against the open ticket already tracking it, which returns `200` with `deduped: true` instead of filing again. A `dedupKey` works exactly as on `POST /ops/bug`: a repeat carrying the same key refreshes the open ticket and comments that it was re-triggered.\n\nThis endpoint is served by the Shipeasy **edge worker** (`api.shipeasy.ai`), not the admin API — see `servers` below.\n\n**Use case:** An in-product \"request a feature\" form posts what the user asked for — `{ \"title\": \"Dark mode\", \"useCase\": \"Reduce eye strain at night\" }`.",
+        "description": "Files one feature request onto a project's queue, awaiting human approval. The feature-request counterpart to `POST /ops/bug`, with the same three gates: a `client` key carrying `tickets:public_create`, a project that has opted in, and a `pending_approval` state forced server-side.\n\nThe project is the key's own project; there is no `X-Project-Id` to pass. Repeat submissions of the same title dedupe against the open ticket already tracking it, which returns `200` with `deduped: true` instead of filing again. A `dedupKey` works exactly as on `POST /ops/bug`: a repeat carrying the same key refreshes the open ticket and comments that it was re-triggered.\n\nFiling on behalf of one of your own users or accounts? Send `scope` — `{ \"attr\": \"org_id\", \"value\": \"acme\", \"label\": \"Acme Inc\" }`. The ticket shows who it is for, and when the change turns out to be specific to them, triage offers to build it for that scope only, behind a feature flag limited to it.\n\nThis endpoint is served by the Shipeasy **edge worker** (`api.shipeasy.ai`), not the admin API — see `servers` below.\n\n**Use case:** An in-product \"request a feature\" form posts what the user asked for — `{ \"title\": \"Dark mode\", \"useCase\": \"Reduce eye strain at night\" }`.",
         "tags": [
           "Ops"
         ],
@@ -435,6 +447,19 @@
                     "useCase": "Reduce eye strain for users working at night.",
                     "priority": "nice_to_have",
                     "reporterEmail": "alice@acme.dev"
+                  }
+                },
+                "scoped": {
+                  "summary": "For one of your customers",
+                  "description": "The ticket names the account it was filed for, so triage can offer to build it for that account alone.",
+                  "value": {
+                    "title": "Our own PO number on every invoice",
+                    "useCase": "Acme's finance team rejects invoices without it.",
+                    "scope": {
+                      "attr": "org_id",
+                      "value": "acme",
+                      "label": "Acme Inc"
+                    }
                   }
                 }
               }
@@ -2609,6 +2634,47 @@
         "maxLength": 64,
         "description": "A tag name. Trimmed; matched case-insensitively against the project's existing tags."
       },
+      "PublicTicketScope": {
+        "type": "object",
+        "properties": {
+          "attr": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z_$][A-Za-z0-9_.$-]*$",
+            "default": "user_id",
+            "description": "The SDK user attribute that identifies the scope — the same name your app sends when it evaluates flags. `user_id` (the default) scopes to one person; an account attribute such as `org_id` or `company_id` scopes to everyone in that account."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "That attribute's value for this scope, e.g. `acme`. Send a numeric id as a string — the flag matches it whether your app passes it as a string or as a number."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to call the scope on the ticket and in questions, e.g. `Acme Inc`. Defaults to `value`."
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "The one user or account of yours a report was filed for. Send it when the request may only make sense for them. It is shown on the ticket, and triage can then offer to build the change for that scope alone, behind a feature flag Shipeasy creates and limits to it. One flag per scope: every change limited to the same `attr` + `value` shares it.",
+        "example": {
+          "attr": "org_id",
+          "value": "acme",
+          "label": "Acme Inc"
+        }
+      },
       "CreatePublicBugRequest": {
         "type": "object",
         "properties": {
@@ -2756,6 +2822,17 @@
             ],
             "description": "The reporter's SDK identity — the same user attribute object your app passes to the Shipeasy SDK to evaluate flags (`user_id`, `anonymous_id`, `email`, plus any targeting attributes). When present, Shipeasy evaluates every feature flag, kill switch and running experiment for this user at filing time and stores the result on the ticket as `context.reporter`, so triage (and any agent working the ticket) sees exactly which features the reporter had on. The browser and React Native devtools attach the identified user automatically. Omit it (or send `null`) to file without a feature snapshot."
           },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicTicketScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one user or account of yours this bug is for, e.g. `{ \"attr\": \"org_id\", \"value\": \"acme\", \"label\": \"Acme Inc\" }`. Shown on the ticket. If the change turns out to be specific to them, triage offers to build it for that scope only, behind a flag limited to it. Reports without a `dedupKey` dedupe per scope, so two customers asking for the same thing file two tickets. A `dedupKey` repeat never changes the ticket's scope; one that arrives from another scope is noted in the \"re-triggered\" comment. Omit it (or send `null`) when the fix is for everyone."
+          },
           "dedupKey": {
             "type": "string",
             "maxLength": 200,
@@ -2777,7 +2854,7 @@
           "title"
         ],
         "additionalProperties": false,
-        "description": "Body for `POST /ops/bug`. The same bug fields as `CreateBugRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `dedupKey`."
+        "description": "Body for `POST /ops/bug`. The same bug fields as `CreateBugRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `user`, `scope` and `dedupKey`."
       },
       "CreatePublicTicketResponse": {
         "type": "object",
@@ -2934,6 +3011,17 @@
             ],
             "description": "The reporter's SDK identity — the same user attribute object your app passes to the Shipeasy SDK to evaluate flags (`user_id`, `anonymous_id`, `email`, plus any targeting attributes). When present, Shipeasy evaluates every feature flag, kill switch and running experiment for this user at filing time and stores the result on the ticket as `context.reporter`, so triage (and any agent working the ticket) sees exactly which features the reporter had on. The browser and React Native devtools attach the identified user automatically. Omit it (or send `null`) to file without a feature snapshot."
           },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicTicketScope"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one user or account of yours this request is for, e.g. `{ \"attr\": \"org_id\", \"value\": \"acme\", \"label\": \"Acme Inc\" }`. Shown on the ticket. If the change turns out to be specific to them, triage offers to build it for that scope only, behind a flag limited to it. Reports without a `dedupKey` dedupe per scope, so two customers asking for the same thing file two tickets. A `dedupKey` repeat never changes the ticket's scope; one that arrives from another scope is noted in the \"re-triggered\" comment. Omit it (or send `null`) when the feature is for everyone."
+          },
           "dedupKey": {
             "type": "string",
             "maxLength": 200,
@@ -2955,7 +3043,7 @@
           "title"
         ],
         "additionalProperties": false,
-        "description": "Body for `POST /ops/feature-request`. The same feature-request fields as `CreateFeatureRequestRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `dedupKey`."
+        "description": "Body for `POST /ops/feature-request`. The same feature-request fields as `CreateFeatureRequestRequest`, minus the `type` discriminator — the path already says what is being filed, plus the public intake's own `user`, `scope` and `dedupKey`."
       },
       "ResourceId": {
         "type": "string",
